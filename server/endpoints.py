@@ -149,8 +149,9 @@ class Meet(Resource):
                     'natural, shop',
         'type': 'Type within the category, like cafe or park',
         'limit': 'Max results to return (default 50, max 500)',
-        'sort': 'fair (shortest longer trip first, default) or closest '
-                '(closest to the midpoint first)',
+        'sort': 'fair (shortest longer trip first, default), closest '
+                '(closest to the midpoint first), or total (least '
+                'combined walking first)',
         'max_walk': 'Skip spots where either person walks more than this '
                     'many minutes (optional)',
     })
