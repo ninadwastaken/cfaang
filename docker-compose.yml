@@ -6,7 +6,7 @@ services:
     environment:
       CLOUD_MONGO: "0"
       MONGO_URI: mongodb://mongo:27017/
-      MARIADB_URL: "mysql+pymysql://admin:admin@mariadb:3306/cfaang"
+      MARIADB_URL: "mysql+pymysql://admin:admin@mariadb:3306/meetme"
     depends_on:
       mongo:
         condition: service_healthy
@@ -27,7 +27,7 @@ services:
   mariadb:
     image: mariadb
     environment:
-      MARIADB_DATABASE: "cfaang"
+      MARIADB_DATABASE: "meetme"
       MARIADB_USER: "admin"
       MARIADB_PASSWORD: "admin"
       MARIADB_ROOT_PASSWORD: "admin"

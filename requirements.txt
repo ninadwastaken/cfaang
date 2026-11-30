@@ -16,6 +16,7 @@ Flask-Limiter==4.1.1
 Flask-Migrate==4.1.0
 flask-restx==1.1.0
 Flask-SQLAlchemy==3.1.1
+gunicorn==27.0.1
 iniconfig==2.3.0
 itsdangerous==2.2.0
 Jinja2==3.1.6
