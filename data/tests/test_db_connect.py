@@ -6,7 +6,8 @@ import pytest
 from data import db_connect as dbc
 
 
-def test_ensure_connection_initializes_before_call_and_preserves_metadata(mongo):
+def test_ensure_connection_initializes_before_call_and_preserves_metadata(
+        mongo):
     @dbc.ensure_connection
     def operation(value, *, suffix):
         """An operation requiring a client."""
@@ -98,3 +99,31 @@ def test_get_db_uses_same_database_as_helpers(mongo, monkeypatch):
     database['places'].insert_one.assert_called_once_with({'osm_id': 1})
     mongo.return_value.__getitem__.assert_called_with('test_places')
     mongo.assert_called_once()
+
+
+def test_cloud_uses_configured_uri_without_legacy_password(mongo, monkeypatch):
+    monkeypatch.setenv('CLOUD_MONGO', '1')
+    uri = 'mongodb+srv://test-user:test-password@example.mongodb.net/'
+    monkeypatch.setenv('MONGO_URI', uri)
+    monkeypatch.delenv('MONGO_PASSWD', raising=False)
+    assert dbc.connect_db() is mongo.return_value
+    mongo.assert_called_once_with(uri, connect=False, maxPoolSize=1,
+                                  connectTimeoutMS=30000)
+
+
+def test_cloud_retains_legacy_password_configuration(mongo, monkeypatch):
+    monkeypatch.setenv('CLOUD_MONGO', '1')
+    monkeypatch.delenv('MONGO_URI', raising=False)
+    monkeypatch.setenv('MONGO_PASSWD', 'test-password')
+    dbc.connect_db()
+    assert mongo.call_args.args[0].startswith(
+        'mongodb+srv://gcallah:test-password@')
+
+
+def test_cloud_requires_credentials(mongo, monkeypatch):
+    monkeypatch.setenv('CLOUD_MONGO', '1')
+    monkeypatch.delenv('MONGO_URI', raising=False)
+    monkeypatch.delenv('MONGO_PASSWD', raising=False)
+    with pytest.raises(ValueError, match='Set MONGO_URI or MONGO_PASSWD'):
+        dbc.connect_db()
+    mongo.assert_not_called()

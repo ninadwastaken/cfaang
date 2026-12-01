@@ -29,14 +29,18 @@ def connect_db():
     if client is None:  # not connected yet!
         print('Setting client because it is None.')
         if os.environ.get('CLOUD_MONGO', LOCAL) == CLOUD:
-            password = os.environ.get('MONGO_PASSWD')
-            if not password:
-                raise ValueError('You must set your password '
-                                 + 'to use Mongo in the cloud.')
+            uri = os.environ.get('MONGO_URI')
+            if not uri:
+                password = os.environ.get('MONGO_PASSWD')
+                if not password:
+                    raise ValueError('Set MONGO_URI or MONGO_PASSWD '
+                                     + 'to use Mongo in the cloud.')
+                uri = (f'mongodb+srv://gcallah:{password}'
+                       + '@koukoumongo1.yud9b.mongodb.net/'
+                       + '?retryWrites=true&w=majority')
             print('Connecting to Mongo in the cloud.')
-            client = pm.MongoClient(f'mongodb+srv://gcallah:{password}'
-                                    + '@koukoumongo1.yud9b.mongodb.net/'
-                                    + '?retryWrites=true&w=majority')
+            client = pm.MongoClient(uri, connect=False, maxPoolSize=1,
+                                    connectTimeoutMS=30000)
         else:
             print("Connecting to Mongo locally.")
             client = pm.MongoClient(
