@@ -1,5 +1,5 @@
 import { categories, meetingSorts } from '../../api';
-import type { Category, MeetingSort } from '../../api';
+import type { Category, MeetingSort, WalkingLimit } from '../../api';
 import { parseLocation } from './startingLocation';
 import type { StartingLocation } from './startingLocation';
 export interface SearchDraft {
@@ -7,6 +7,7 @@ export interface SearchDraft {
   person2: StartingLocation;
   category: Category;
   sort: MeetingSort;
+  maxWalk?: WalkingLimit;
 }
 export function decodeSearch(raw: string | null): SearchDraft | null {
   if (!raw) return null;

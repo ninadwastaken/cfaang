@@ -7,6 +7,7 @@ import { colors, ui } from '../components/ui';
 import { categories } from '../../api';
 import LandmarkSelector from '../components/LandmarkSelector';
 import { useSearch } from '../state/SearchProvider';
+import WalkingLimitSelector from '../components/WalkingLimitSelector';
 import LocationPicker from '../components/LocationPicker';
 import { inServiceArea } from '../utils/startingLocation';
 import { findLandmark, landmarks } from '../data/landmarks';
@@ -46,6 +47,7 @@ export default function Home() {
               <Text style={[ui.buttonText, { color: category === value ? '#FFFFFF' : colors.green }]}>{value}</Text>
             </Pressable>)}
           </View>
+          <WalkingLimitSelector value={draft.maxWalk ?? null} onChange={maxWalk => setDraft(current => ({ ...current, maxWalk }))} />
           {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
           <Pressable accessibilityRole="button" style={ui.button} onPress={search}><Text style={ui.buttonText}>Find meeting spots →</Text></Pressable>
           <Text style={ui.body}>Starting points, category, and sort preference are saved on this device.</Text>
