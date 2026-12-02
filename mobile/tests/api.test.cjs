@@ -110,3 +110,23 @@ test('accepts rough walking estimates and supports servers that omit them', asyn
     await assert.rejects(api.getMeetingSpots(p1, p2, 'Parks'), /unexpected meeting results/);
   }
 });
+
+test('omits unlimited walking time and sends each selected limit with the existing filters', async () => {
+  for (const maxWalk of [undefined, null, 15, 30, 45]) {
+    const api = client(async url => {
+      const query = new URL(url).searchParams;
+      assert.equal(query.get('max_walk'), maxWalk == null ? null : String(maxWalk));
+      assert.equal(query.get('sort'), 'closest');
+      assert.equal(query.get('radius'), '5000');
+      assert.equal(query.get('type'), 'park');
+      return { ok: true, json: async () => result };
+    });
+    await api.getMeetingSpots(p1, p2, 'Parks', 5000, undefined, 'closest', maxWalk);
+  }
+});
+test('rejects invalid walking limits before sending a request', async () => {
+  const api = client(async () => { assert.fail('must not fetch'); });
+  for (const value of [0, -15, NaN, Infinity, '30']) {
+    await assert.rejects(api.getMeetingSpots(p1, p2, 'Parks', 5000, undefined, 'fair', value), /Walking limit/);
+  }
+});

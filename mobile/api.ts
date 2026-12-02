@@ -16,6 +16,8 @@ export const categoryPlaceNames: Record<Category, string> = {
 };
 export const meetingSorts = ['fair', 'closest'] as const;
 export type MeetingSort = typeof meetingSorts[number];
+export const walkingLimits = [null, 15, 30, 45] as const;
+export type WalkingLimit = typeof walkingLimits[number];
 export interface Point { lat: number; lon: number }
 export interface MeetingSpot extends Point {
   name: string | null;
@@ -70,12 +72,14 @@ function isPoint(value: unknown): value is Point {
   return Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 && Number.isFinite(point.lon) && Math.abs(point.lon) <= 180;
 }
 export async function getMeetingSpots(person1: Point, person2: Point, category: Category,
-  radius = 5000, signal?: AbortSignal, sort: MeetingSort = 'fair'): Promise<MeetingResponse> {
+  radius = 5000, signal?: AbortSignal, sort: MeetingSort = 'fair', maxWalk?: number | null): Promise<MeetingResponse> {
   if (!meetingSorts.includes(sort)) throw new Error('Choose a valid meeting sort option.');
   if (!isPoint(person1) || !isPoint(person2)) throw new Error('Choose two valid starting locations.');
   if (!Number.isFinite(radius) || radius <= 0 || radius > 10000) throw new Error('Search radius must be between 1 and 10000 meters.');
+  if (maxWalk != null && (!Number.isFinite(maxWalk) || maxWalk <= 0)) throw new Error('Walking limit must be a positive number of minutes.');
   const query = new URLSearchParams({ lat1: String(person1.lat), lon1: String(person1.lon),
     lat2: String(person2.lat), lon2: String(person2.lon), ...filters[category], radius: String(radius), limit: '50', sort });
+  if (maxWalk != null) query.set('max_walk', String(maxWalk));
   const data = await request(`/meet?${query}`, signal) as MeetingResponse | null;
   if (!data || !Number.isFinite(data.radius) || data.radius < radius || data.radius > 10000 ||
       !isPoint(data.midpoint) || !Array.isArray(data.Spots) || data.count !== data.Spots.length ||
