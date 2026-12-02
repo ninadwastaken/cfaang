@@ -148,6 +148,7 @@ class Meet(Resource):
         'category': 'One of: amenity, leisure, tourism, historic, '
                     'natural, shop',
         'type': 'Type within the category, like cafe or park',
+        'amenity': 'Shortcut for category=amenity&type=<value>',
         'limit': 'Max results to return (default 50, max 500)',
         'sort': 'fair (shortest longer trip first, default) or closest '
                 '(closest to the midpoint first)',
@@ -180,6 +181,10 @@ class Meet(Resource):
                                 'must be numbers.')
         category = request.args.get('category')
         place_type = request.args.get('type')
+        amenity = request.args.get('amenity')
+        # Same shortcut /places takes, so both endpoints read the same.
+        if amenity:
+            category, place_type = 'amenity', amenity
         if place_type and not category:
             category = 'amenity'
         try:
