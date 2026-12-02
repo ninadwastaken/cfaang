@@ -6,7 +6,7 @@ from math import asin, cos, radians, sin, sqrt
 import places.query as pqry
 
 EARTH_RADIUS_M = 6371000
-SORTS = ('fair', 'closest')
+SORTS = ('fair', 'closest', 'total')
 MIN_SPOTS = 5
 WIDEN_FACTOR = 2
 SAME_PLACE_M = 200
@@ -215,6 +215,9 @@ def sort_spots(spots, sort):
         # to be equally far from both people, so sort on the longer trip
         # and break ties by the gap.
         spots.sort(key=lambda s: (max(s['dist_1'], s['dist_2']), s['gap']))
+    elif sort == 'total':
+        # Least walking overall. Ties go to the fairer spot.
+        spots.sort(key=lambda s: (s['dist_1'] + s['dist_2'], s['gap']))
     else:
         spots.sort(key=lambda s: s['dist_mid'])
 
@@ -230,6 +233,7 @@ def find_spots(person_1, person_2, radius=pqry.DEFAULT_RADIUS_M,
     sort='fair' puts the spots with the shortest longer trip first,
     so nobody gets stuck with a long trip.
     sort='closest' puts the spots closest to the midpoint first.
+    sort='total' puts the spots with the least combined walking first.
     max_walk drops spots where either person walks more than that
     many minutes.
     If there are only a few unique spots nearby, the search widens.
