@@ -50,7 +50,7 @@ export default function Home() {
           <WalkingLimitSelector value={draft.maxWalk ?? null} onChange={maxWalk => setDraft(current => ({ ...current, maxWalk }))} />
           {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
           <Pressable accessibilityRole="button" style={ui.button} onPress={search}><Text style={ui.buttonText}>Find meeting spots →</Text></Pressable>
-          <Text style={ui.body}>Starting points, category, and sort preference are saved on this device.</Text>
+          <Text style={ui.body}>Starting points, category, sort, and walking limit are saved on this device.</Text>
           {!!storageError && <Text accessibilityRole="alert" style={ui.error}>{storageError}</Text>}
           <Pressable accessibilityRole="button" style={ui.button} onPress={() => { reset(); setError(''); }}><Text style={ui.buttonText}>Reset saved search</Text></Pressable>
           <ApiStatus />
