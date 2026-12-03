@@ -58,7 +58,7 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
       <Text style={ui.title}>Make time{'\n'}to meet.</Text>
       {valid && <Text style={ui.body}>{person1.name} ↔ {person2.name}</Text>}
       <View style={ui.notice}><Text style={ui.noticeText}>Places near your geographic midpoint. Distances and differences measure straight lines. Rough walking times use a simple distance formula, not actual routes or transit schedules. Place details may be incomplete or outdated.</Text></View>
-      {valid && <Text style={ui.body}>{state.status === 'success' ? 'Searched' : 'Starting search'} within {searchedRadius / 1000} km of your midpoint.</Text>}
+      {valid && <Text style={ui.body}>{state.status === 'success' ? 'Searched' : 'Starting search'} within {Number((searchedRadius / 1000).toFixed(2))} km of your midpoint.</Text>}
       {valid && <View style={{ gap: 10 }}>
         <Text style={ui.label}>Sort recommendations</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

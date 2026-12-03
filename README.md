@@ -105,15 +105,17 @@ Flask on the host, or explicitly publish the Docker API to your trusted LAN.
 Running `local.sh` alone does not start MongoDB.
 
 Choose two starting points, select a category, and tap **Find meeting spots**.
-Starting points, category, and sort preference are saved on the device.
+Starting points, category, walking limit, and sort preference are saved on the device.
 Result cards show an address and listed opening hours when those details are
 available in the imported place data. Hours are shown as provided by the source;
 the app does not calculate whether a venue is currently open.
 The app starts searching within 5 km of the midpoint. The backend can expand
 the search up to 10 km; the results screen shows the radius actually searched.
 If no places match, change the category or choose starting points closer together.
-API callers can supply `max_walk` (minutes per person), which also caps search
-widening; the mobile app does not currently send this option. Retry is available
+Choose a maximum walking time in the mobile app to send `max_walk`
+(minutes per person), or select **Unlimited** for no limit. This filters rough walking
+estimates for both people and also caps search widening; it does not calculate
+actual walking routes. Retry is available
 for network and server errors. Each result has Google Maps directions links
 starting at either person's selected starting point. **Share this place** opens native sharing with the place name,
 available address, and a destination-only Google Maps link. Maps opens

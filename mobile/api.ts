@@ -81,7 +81,8 @@ export async function getMeetingSpots(person1: Point, person2: Point, category: 
     lat2: String(person2.lat), lon2: String(person2.lon), ...filters[category], radius: String(radius), limit: '50', sort });
   if (maxWalk != null) query.set('max_walk', String(maxWalk));
   const data = await request(`/meet?${query}`, signal) as MeetingResponse | null;
-  if (!data || !Number.isFinite(data.radius) || data.radius < radius || data.radius > 10000 ||
+  if (!data || !Number.isFinite(data.radius) || data.radius <= 0 ||
+      (maxWalk == null && data.radius < radius) || data.radius > 10000 ||
       !isPoint(data.midpoint) || !Array.isArray(data.Spots) || data.count !== data.Spots.length ||
       !data.Spots.every(spot => isPoint(spot) && (spot.name === null || typeof spot.name === 'string') &&
         [spot.dist_1, spot.dist_2, spot.dist_mid, spot.gap].every(distance => Number.isFinite(distance) && distance >= 0) &&
