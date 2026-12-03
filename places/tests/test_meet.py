@@ -209,6 +209,28 @@ def test_find_spots_widens_when_duplicates_leave_too_few():
     assert len(result['spots']) == 6
 
 
+def test_find_spots_total_sort():
+    # Middle sits on the straight line between the two people.
+    # Off Path is out in Williamsburg, so both have to walk farther.
+    off_path = fake_place('Off Path', 40.7081, -73.9571)
+    middle = fake_place('Middle', 40.7067, -73.9863)
+    with patch('places.query.get_places_near',
+               return_value=[off_path, middle]):
+        spots = meet.find_spots(WSP, BARCLAYS, sort='total')['spots']
+    assert [s['name'] for s in spots] == ['Middle', 'Off Path']
+    totals = [s['dist_1'] + s['dist_2'] for s in spots]
+    assert totals == sorted(totals)
+
+
+def test_total_sort_breaks_ties_by_gap():
+    # Same combined distance, so the more even split wins.
+    even = {'dist_1': 1000, 'dist_2': 1000, 'gap': 0}
+    lopsided = {'dist_1': 1500, 'dist_2': 500, 'gap': 1000}
+    spots = [lopsided, even]
+    meet.sort_spots(spots, 'total')
+    assert spots == [even, lopsided]
+
+
 def test_find_spots_bad_sort():
     with pytest.raises(ValueError):
         meet.find_spots(WSP, BARCLAYS, sort='random')

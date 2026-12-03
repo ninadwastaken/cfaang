@@ -126,6 +126,27 @@ def test_meet(mock_find):
 
 
 @patch('places.meet.find_spots', return_value=FAKE_MEET)
+def test_meet_amenity_shortcut(mock_find):
+    resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
+        'lat1': 40.73, 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97,
+        'amenity': 'library'})
+    assert resp.status_code == OK
+    assert mock_find.call_args.kwargs['category'] == 'amenity'
+    assert mock_find.call_args.kwargs['place_type'] == 'library'
+
+
+@patch('places.meet.find_spots', return_value=FAKE_MEET)
+def test_meet_amenity_shortcut_wins_over_category(mock_find):
+    # Matches /places: amenity=<value> replaces category and type.
+    resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
+        'lat1': 40.73, 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97,
+        'category': 'leisure', 'type': 'park', 'amenity': 'cafe'})
+    assert resp.status_code == OK
+    assert mock_find.call_args.kwargs['category'] == 'amenity'
+    assert mock_find.call_args.kwargs['place_type'] == 'cafe'
+
+
+@patch('places.meet.find_spots', return_value=FAKE_MEET)
 def test_meet_max_walk(mock_find):
     resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
         'lat1': 40.73, 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97,
@@ -171,6 +192,15 @@ def test_meet_bad_number():
     resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
         'lat1': 'abc', 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97})
     assert resp.status_code == BAD_REQUEST
+
+
+@patch('places.meet.find_spots', return_value=FAKE_MEET)
+def test_meet_total_sort(mock_find):
+    resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
+        'lat1': 40.73, 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97,
+        'sort': 'total'})
+    assert resp.status_code == OK
+    assert mock_find.call_args.kwargs['sort'] == 'total'
 
 
 def test_meet_bad_sort():

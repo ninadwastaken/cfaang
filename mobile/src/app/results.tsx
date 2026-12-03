@@ -11,6 +11,7 @@ import MeetingMap from '../components/MeetingMap';
 import DirectionsButton from '../components/DirectionsButton';
 import { useSearch } from '../state/SearchProvider';
 import SharePlaceButton from '../components/SharePlaceButton';
+import WalkingLimitSelector from '../components/WalkingLimitSelector';
 import PlaceDetails from '../components/PlaceDetails';
 
 type SearchState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'success'; data: MeetingResponse };
@@ -28,6 +29,7 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
   const [selected, setSelected] = useState(0);
   const { draft, setDraft } = useSearch();
   const sort = draft.sort;
+  const maxWalk = draft.maxWalk ?? null;
   const radius = 5000;
   const [attempt, setAttempt] = useState(0);
   const [searchState, setState] = useState<SearchState>({ status: 'loading' });
@@ -39,13 +41,13 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
       return;
     }
     const controller = new AbortController();
-    getMeetingSpots(person1, person2, category, radius, controller.signal, sort)
+    getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk)
       .then(data => { if (!controller.signal.aborted) setState({ status: 'success', data }); })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setState({ status: 'error', message: error instanceof Error ? error.message : 'Could not load meeting spots.' });
       });
     return () => controller.abort();
-  }, [person1, person2, category, radius, attempt, sort]);
+  }, [person1, person2, category, radius, attempt, sort, maxWalk]);
   function edit() {
     if (router.canGoBack()) router.back();
     else router.replace('/');
@@ -77,6 +79,11 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
             : 'Closest to midpoint orders places by their straight-line distance from your geographic midpoint.'}
         </Text>
       </View>}
+      {valid && <WalkingLimitSelector value={maxWalk} onChange={limit => {
+        setState({ status: 'loading' });
+        setSelected(0);
+        setDraft(current => ({ ...current, maxWalk: limit }));
+      }} />}
       <View accessibilityLiveRegion="polite" style={{ gap: 20 }}>
         {state.status === 'loading' && <View style={ui.card}><ActivityIndicator color={colors.green} /><Text style={ui.body}>Finding places for both of you…</Text></View>}
         {state.status === 'error' && <View style={ui.card}>
@@ -95,8 +102,14 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
           {view === 'map' && person1 && person2 && <MeetingMap person1={person1} person2={person2} data={state.data} selected={Math.min(selected, Math.max(state.data.Spots.length - 1, 0))} onSelect={setSelected} />}
 
           {state.data.Spots.length === 0 && <View style={ui.card}>
-            <Text style={ui.label}>No places found nearby</Text>
-            <Text style={ui.body}>Try another category or choose starting points closer together. The search has already expanded automatically where possible.</Text>
+            <Text style={ui.label}>{maxWalk === null ? 'No places found nearby' : `No places found within ${maxWalk} minutes for both people`}</Text>
+            <Text style={ui.body}>{maxWalk === null
+              ? 'Try another category or choose starting points closer together. The search has already expanded automatically where possible.'
+              : 'Try a longer walking limit, remove the limit, change category, or choose closer starting points. Estimates do not account for actual routes.'}</Text>
+            {maxWalk !== null && <Pressable accessibilityRole="button" style={ui.button} onPress={() => {
+              setState({ status: 'loading' });
+              setDraft(current => ({ ...current, maxWalk: null }));
+            }}><Text style={ui.buttonText}>Remove walking limit</Text></Pressable>}
             <Pressable accessibilityRole="button" style={ui.button} onPress={edit}><Text style={ui.buttonText}>Change category or starting points</Text></Pressable>
           </View>}
           {state.data.Spots.map((spot, index) => {
