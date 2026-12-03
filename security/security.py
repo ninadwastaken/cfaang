@@ -1,7 +1,6 @@
 # Note, this is mainly for authorization, authentication is still a work in progress!
 from sql_db import sql_db
-from sql_db.models import *
-from sql_db.transactions import get_user_permissions
+from sql_db.transactions import *
 
 import hashlib
 from datetime import datetime, timezone
@@ -27,31 +26,34 @@ ENDPOINTS = 'endpoints'
 
 # TODO: add ways to reduce lookups, maybe caching?
 def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
-    if action not in ACTION_MASKS:
+    if not auth_header or action not in ACTION_MASKS:
         return False
 
     # first check if authenticated (i.e. has a valid api token)
-    input_token = auth_header.removeprefix('Bearer ')
+    input_token = auth_header.removeprefix('Bearer ').strip()
+
+    if not input_token:
+        return False
 
     input_token_hash = hashlib.sha256(input_token.encode()).hexdigest()
 
-    api_token = ApiTokens.query.filter_by(token_hash=input_token_hash).first()
+    api_token_data = get_api_token_data(input_token_hash)
 
-    if not api_token: # no matching token found
+    if not api_token_data: # no matching token data found
         return False
 
-    if api_token.revoked_at is not None: # found token is revoked
+    if api_token_data["revoked_at"] is not None: # found token is revoked
         return False
 
-    if api_token.expires_at <= datetime.now(timezone.utc): # found token is expired
+    if api_token_data["expires_at"] <= datetime.now(timezone.utc): # found token is expired
         return False
 
     # second check if authorized (i.e. api token's associated user has sufficient permissions to do the action on the endpoint)
-    endpoint = Endpoints.query.filter_by(endpoint_name=endpoint_name).first()
+    epid = get_endpoint_id(endpoint_name)
 
-    if not endpoint:
+    if not epid:
         return False
 
-    mask = get_user_permissions(api_token.uid, endpoint.epid)
+    mask = get_user_permissions(api_token_data["uid"], epid)
 
     return bool(mask & ACTION_MASKS[action])

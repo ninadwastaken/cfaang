@@ -3,9 +3,6 @@ This is the file containing all of the endpoints for our flask app.
 The endpoint called `endpoints` will return all available endpoints.
 """
 # import os # used to get environment variables
-import hashlib
-import secrets
-
 from datetime import datetime, timezone, timedelta
 
 from argon2.exceptions import VerificationError
@@ -21,8 +18,9 @@ from flask_cors import CORS
 import pymongo as pm
 
 from sql_db import init_db, sql_db, ph
-from sql_db.models import Users, ApiTokens
-from sql_db.transactions import create_new_user
+from sql_db.transactions import *
+
+from extensions import cache
 
 import werkzeug.exceptions as wz
 
@@ -43,6 +41,11 @@ limiter = Limiter(
 )
 
 limiter.init_app(app)
+
+app.config["CACHE_TYPE"] = "SimpleCache"
+app.config["CACHE_DEFAULT_TIMEOUT"] = 300
+
+cache.init_app(app)
 
 init_db(app)
 CORS(app)
@@ -282,6 +285,7 @@ class Register(Resource):
     @api.response(HTTPStatus.CREATED.value, 'User created')
     @api.response(HTTPStatus.BAD_REQUEST.value, 'Invalid request')
     @api.response(HTTPStatus.CONFLICT.value, 'Username already exists')
+    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value, 'User creation failed')
     @limiter.limit("3 per hour")
     def post(self):
         data = request.get_json()
@@ -289,12 +293,17 @@ class Register(Resource):
         username = data['username']
         password = data['password']
 
-        if Users.query.filter_by(username=username).first():
+        existing_user = get_user(username)
+
+        if existing_user:
             raise wz.Conflict('Username already exists.')
 
         password_hash = ph.hash(password)
 
-        create_new_user(username, password_hash)
+        new_user = create_new_user(username, password_hash)
+
+        if not new_user:
+            return {'message': 'Failed to create user.'}, HTTPStatus.INTERNAL_SERVER_ERROR
 
         return {
             'message': 'User created successfully.'
@@ -309,6 +318,7 @@ class Token(Resource):
     @api.response(HTTPStatus.CREATED.value, 'Token created')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid credentials')
     @api.response(HTTPStatus.BAD_REQUEST.value, 'Invalid request')
+    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value, 'Token creation failed')
     @limiter.limit("5 per minute; 20 per hour")
     def post(self):
         # authenticate a user and create an api token
@@ -320,7 +330,7 @@ class Token(Resource):
         if not username or not password:
             raise wz.BadRequest('Username and password required.')
 
-        user = Users.query.filter_by(username=username).first()
+        user = get_user(username)
         
         if not user:
             raise wz.Unauthorized('Invalid credentials.')
@@ -331,28 +341,21 @@ class Token(Resource):
             raise wz.Unauthorized('Invalid credentials.')
 
         # auth good, make token
-        token = secrets.token_urlsafe(32)
-        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        new_token_data = create_new_api_token(user.uuid)
 
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        expires = now + timedelta(days=7)
-
-        # save to db
-        api_token = ApiTokens(uid=user.uuid, token_hash=token_hash, created_at=now, expires_at=expires)
-
-        sql_db.session.add(api_token)
-        sql_db.session.commit()
+        if not new_token_data:
+            return {'message': 'Failed to create token.'}, HTTPStatus.INTERNAL_SERVER_ERROR
 
         # return vals
         return {
-            'access_token': token,
+            'access_token': new_token_data["token"],
             'token_type': 'Bearer',
-            'expires_at': expires.isoformat() + 'Z'
+            'expires_at': new_token_data["expires"].isoformat() + 'Z'
         }, HTTPStatus.CREATED
 
     # helper function to get api token
     # used for checking (GET) and revoking (DELETE) tokens
-    def get_api_token():
+    def strip_token_from_header(self):
         auth = request.headers.get('Authorization', '')
 
         if not auth.startswith('Bearer '):
@@ -363,53 +366,55 @@ class Token(Resource):
         if not token:
             raise wz.Unauthorized('Invalid token.')
 
-        token_hash = hashlib.sha256(token.encode()).hexdigest()
-        api_token = ApiTokens.query.filter_by(token_hash=token_hash).first()
-
-        if not api_token:
-            raise wz.Unauthorized('Invalid token.')
-
-        return api_token
+        return token
 
     @api.response(HTTPStatus.OK.value, 'Token status')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')
     @limiter.limit("30 per minute")
     def get(self):
-        api_token = self.get_api_token()
+        api_token_data = get_api_token_data(self.strip_token_from_header())
+
+        if not api_token_data:
+            raise wz.Unauthorized('Invalid token.')
 
         now = datetime.now(timezone.utc)
 
-        if api_token.revoked_at:
+        if api_token_data["revoked_at"]:
             status = 'revoked'
-        elif api_token.expires_at.replace(tzinfo=timezone.utc) <= now:
+        elif api_token_data["expires_at"].replace(tzinfo=timezone.utc) <= now:
             status = 'expired'
         else:
             status = 'active'
 
         return {
             'status': status,
-            'created_at': api_token.created_at.isoformat(),
-            'expires_at': api_token.expires_at.isoformat(),
-            'revoked_at': api_token.revoked_at.isoformat() if api_token.revoked_at else None
+            'created_at': api_token_data["created_at"].isoformat(),
+            'expires_at': api_token_data["expires_at"].isoformat(),
+            'revoked_at': api_token_data["revoked_at"].isoformat() if api_token_data["revoked_at"] else None
         }, HTTPStatus.OK
 
     @api.response(HTTPStatus.OK.value, 'Token status')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')
+    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value, 'Token revocation failed')
     @limiter.limit("5 per minute; 20 per hour")
     def delete(self):
-        api_token = self.get_api_token()
+        stripped_token = self.strip_token_from_header()
+        api_token_data = get_api_token_data(stripped_token)
 
-        if api_token.revoked_at:
+        if not api_token_data:
+            return {'message': 'Invalid token.'}, HTTPStatus.UNAUTHORIZED
+
+        if api_token_data["revoked_at"] is not None:
             return {'message': 'Token already revoked.'}, HTTPStatus.OK
 
-        now = datetime.now(timezone.utc)
-        api_token.revoked_at = now
+        revoked_time = set_api_token_revoked_at(stripped_token)
 
-        sql_db.session.commit()
+        if not revoked_time:
+            return {'message': 'Failed to revoke token.'}, HTTPStatus.INTERNAL_SERVER_ERROR
 
         return {
             'message': 'Token revoked successfully.',
-            'revoked_at': now.isoformat()
+            'revoked_at': revoked_time.isoformat()
         }, HTTPStatus.OK
 
 @api.route(READY_EP)
