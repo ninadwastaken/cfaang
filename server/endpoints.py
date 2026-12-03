@@ -20,7 +20,7 @@ import pymongo as pm
 from sql_db import init_db, sql_db, ph
 from sql_db.transactions import *
 
-from extensions import cache
+from server.extensions import cache
 
 import werkzeug.exceptions as wz
 
@@ -322,10 +322,10 @@ class Token(Resource):
     @limiter.limit("5 per minute; 20 per hour")
     def post(self):
         # authenticate a user and create an api token
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
 
-        username = data['username']
-        password = data['password']
+        username = data.get("username")
+        password = data.get("password")
 
         if not username or not password:
             raise wz.BadRequest('Username and password required.')
