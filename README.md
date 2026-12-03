@@ -27,8 +27,10 @@ The Swagger docs for all endpoints are at http://127.0.0.1:8000/.
 
 ## Mobile app connection
 
-The app checks Flask's `/health` endpoint on launch and offers a retry if the
-connection fails. This checks API availability; it does not check MongoDB.
+The app checks Flask's `/health` endpoint on launch, then `/ready` if the API
+is reachable. The connection card shows API and database status separately,
+explains which check failed, and offers **Retry connection** to run both checks
+again. Database readiness confirms connectivity, not imported places or indexes.
 
 Use `/ready` to check MongoDB connectivity. It pings MongoDB with a five-second
 database time budget and returns HTTP 200 with `{"status": "ok"}` on success,
@@ -121,8 +123,8 @@ starting at either person's selected starting point. **Share this place** opens 
 available address, and a destination-only Google Maps link. Maps opens
 externally; the app does not compute those routes. `/meet` and `/places` share a five-second database budget per request,
 including automatic search widening. Database connection failures and timeouts
-return HTTP 503 with a retry message. API health indicates Flask
-availability only and does not confirm MongoDB or the import is ready.
+return HTTP 503 with a retry message. The API status indicates Flask availability; the separate database status
+confirms MongoDB connectivity. Neither confirms that places have been imported.
 
 Screens live in `mobile/src/app/`; API contracts and category mappings are in
 `mobile/api.ts`, and landmark presets are in `mobile/src/data/landmarks.ts`.
