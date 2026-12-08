@@ -1,3 +1,4 @@
+import { cachedMeeting, rememberMeeting } from '../utils/meetingCache';
 import SavedPlacesLink from '../components/SavedPlacesLink';
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -33,6 +34,7 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
   const sort = draft.sort;
   const maxWalk = draft.maxWalk ?? null;
   const radius = 5000;
+  const cacheKey = JSON.stringify([person1, person2, category, sort, maxWalk, radius]);
   const [attempt, setAttempt] = useState(0);
   const [searchState, setState] = useState<SearchState>({ status: 'loading' });
   const valid = !!person1 && !!person2 && !!category;
@@ -42,14 +44,15 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
     if (!person1 || !person2 || !category) {
       return;
     }
+    const cached = attempt === 0 ? cachedMeeting(cacheKey) : undefined;
     const controller = new AbortController();
-    getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk)
-      .then(data => { if (!controller.signal.aborted) setState({ status: 'success', data }); })
+    (cached ? Promise.resolve(cached) : getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk))
+      .then(data => { if (!controller.signal.aborted) { if (!cached) rememberMeeting(cacheKey, data); setState({ status: 'success', data }); } })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setState({ status: 'error', message: error instanceof Error ? error.message : 'Could not load meeting spots.' });
       });
     return () => controller.abort();
-  }, [person1, person2, category, radius, attempt, sort, maxWalk]);
+  }, [person1, person2, category, radius, attempt, sort, maxWalk, cacheKey]);
   function edit() {
     if (router.canGoBack()) router.back();
     else router.replace('/');
@@ -94,11 +97,13 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
           {valid && <Pressable accessibilityRole="button" style={ui.button} onPress={() => { setState({ status: 'loading' }); setAttempt(value => value + 1); }}><Text style={ui.buttonText}>Try again</Text></Pressable>}
         </View>}
         {state.status === 'success' && <>
+          <Text style={ui.body}>Results are kept for up to five minutes while you browse. Refresh to check for updates.</Text>
+          <Pressable accessibilityRole="button" style={ui.button} onPress={() => { setState({ status: 'loading' }); setAttempt(value => value + 1); }}><Text style={ui.buttonText}>Refresh results</Text></Pressable>
           <Text style={ui.label}>{state.data.count} {state.data.count === 1 ? 'place' : 'places'} found</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['list', 'map'] as const).map(mode => <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: view === mode }}
               style={[ui.button, { flex: 1, backgroundColor: view === mode ? colors.green : '#E5EBDD' }]}
-              onPress={() => { setView(mode); setSelected(0); }}>
+              onPress={() => setView(mode)}>
               <Text style={[ui.buttonText, { color: view === mode ? '#FFFFFF' : colors.green }]}>{mode === 'list' ? 'List' : 'Map'}</Text>
             </Pressable>)}
           </View>
