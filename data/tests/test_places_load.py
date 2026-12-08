@@ -4,7 +4,28 @@ from unittest.mock import MagicMock, call
 import pytest
 from pymongo.errors import OperationFailure
 
-from data.places.load import replace_places
+from data.places.load import fetch_places, replace_places
+
+
+@pytest.mark.parametrize('payload', [None, [], 'unavailable', 42, True])
+def test_fetch_places_rejects_non_object_json(monkeypatch, payload):
+    response = MagicMock()
+    response.json.return_value = payload
+    monkeypatch.setattr('data.places.load.requests.post',
+                        MagicMock(return_value=response))
+
+    with pytest.raises(SystemExit, match='database records were not changed'):
+        fetch_places('https://example.test/overpass', 'query')
+
+
+def test_fetch_places_accepts_object_with_elements(monkeypatch):
+    payload = {'elements': [{'type': 'node', 'id': 123}]}
+    response = MagicMock()
+    response.json.return_value = payload
+    monkeypatch.setattr('data.places.load.requests.post',
+                        MagicMock(return_value=response))
+
+    assert fetch_places('https://example.test/overpass', 'query') == payload
 
 
 @pytest.fixture

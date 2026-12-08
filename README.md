@@ -141,8 +141,9 @@ Mobile checks: `npm run lint`, `npm run typecheck`, and `npm test` from
 
 make all_tests
 
-This runs server lint and tests, places tests, and places importer tests.
-Note: the /states test needs MongoDB running locally.
+This runs setup-check tests, server lint and tests, places tests, and all
+data tests (including the places importer and database helpers).
+These suites mock database access and do not need MongoDB running locally.
 
 ## Production
 
