@@ -108,6 +108,8 @@ Running `local.sh` alone does not start MongoDB.
 
 Choose two starting points, select a category, and tap **Find meeting spots**.
 Starting points, category, walking limit, and sort preference are saved on the device.
+Use **Swap starting locations** to exchange the two selected locations; the
+new order is saved automatically.
 Result cards show an address and listed opening hours when those details are
 available in the imported place data. Hours are shown as provided by the source;
 the app does not calculate whether a venue is currently open.
@@ -141,8 +143,9 @@ Mobile checks: `npm run lint`, `npm run typecheck`, and `npm test` from
 
 make all_tests
 
-This runs server lint and tests, places tests, and places importer tests.
-Note: the /states test needs MongoDB running locally.
+This runs setup-check tests, server lint and tests, places tests, and all
+data tests (including the places importer and database helpers).
+These suites mock database access and do not need MongoDB running locally.
 
 ## Production
 

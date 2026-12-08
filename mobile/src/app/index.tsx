@@ -40,6 +40,12 @@ export default function Home() {
           <View style={ui.card}>
             <LandmarkSelector label="Your starting location" selectedName={person1.name} value={landmarks.find(item => item.lat === person1.lat && item.lon === person1.lon)?.id ?? ''} onChange={id => { const point = findLandmark(id); if (point) setDraft(current => ({ ...current, person1: point })); }} />
             <LocationPicker label="Your starting location" value={person1} onChange={point => setDraft(current => ({ ...current, person1: point }))} />
+            <Pressable accessibilityRole="button"
+              accessibilityHint="Exchanges your starting location with their starting location"
+              style={[ui.button, { backgroundColor: '#E5EBDD' }]}
+              onPress={() => setDraft(current => ({ ...current, person1: current.person2, person2: current.person1 }))}>
+              <Text style={[ui.buttonText, { color: colors.green }]}>Swap starting locations</Text>
+            </Pressable>
             <LandmarkSelector label="Their starting location" selectedName={person2.name} value={landmarks.find(item => item.lat === person2.lat && item.lon === person2.lon)?.id ?? ''} onChange={id => { const point = findLandmark(id); if (point) setDraft(current => ({ ...current, person2: point })); }} />
             <LocationPicker label="Their starting location" value={person2} onChange={point => setDraft(current => ({ ...current, person2: point }))} />
           </View>
