@@ -39,6 +39,21 @@ DATABASE_TIMEOUT_SECONDS = 5
 DATABASE_UNAVAILABLE = 'Database is temporarily unavailable. Please try again.'
 
 
+def flag(value):
+    """
+    Read a true/false query param. Missing means false.
+    Raises ValueError for anything else.
+    """
+    if value is None:
+        return False
+    value = value.strip().lower()
+    if value in ('true', '1', 'yes'):
+        return True
+    if value in ('false', '0', 'no', ''):
+        return False
+    raise ValueError(f'not a true/false value: {value}')
+
+
 @contextmanager
 def database_request():
     """Share one database time budget across all queries in a request."""
@@ -155,6 +170,8 @@ class Meet(Resource):
                 'combined walking first)',
         'max_walk': 'Skip spots where either person walks more than this '
                     'many minutes (optional)',
+        'open_now': 'true to skip spots whose listed hours say they are '
+                    'closed right now (spots with no hours stay)',
     })
     @api.response(HTTPStatus.OK.value, 'Success')
     @api.response(HTTPStatus.BAD_REQUEST.value, 'Bad query parameters')
@@ -175,11 +192,13 @@ class Meet(Resource):
             max_walk = request.args.get('max_walk')
             if max_walk is not None:
                 max_walk = float(max_walk)
+            open_now = flag(request.args.get('open_now'))
         except KeyError:
             raise wz.BadRequest('lat1, lon1, lat2, and lon2 are required.')
         except ValueError:
             raise wz.BadRequest('Coordinates, radius, limit, and max_walk '
-                                'must be numbers.')
+                                'must be numbers, and open_now must be '
+                                'true or false.')
         category = request.args.get('category')
         place_type = request.args.get('type')
         amenity = request.args.get('amenity')
@@ -194,7 +213,7 @@ class Meet(Resource):
                     (lat1, lon1), (lat2, lon2), radius=radius,
                     category=category, place_type=place_type, limit=limit,
                     sort=request.args.get('sort', 'fair'),
-                    max_walk=max_walk)
+                    max_walk=max_walk, open_now=open_now)
         except ValueError as err:
             raise wz.BadRequest(str(err))
         return {'midpoint': result['midpoint'],
