@@ -1,3 +1,4 @@
+import SavedPlacesLink from '../components/SavedPlacesLink';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -28,6 +29,7 @@ export default function Home() {
     <SafeAreaView edges={['bottom', 'left', 'right']} style={ui.screen}>
 
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={ui.content}>
+          <SavedPlacesLink />
           <Text style={ui.eyebrow}>NYC · BETTER TOGETHER</Text>
           <Text style={ui.title}>A little closer{ '\n' }to both of you.</Text>
           <Text style={ui.body}>Two starting points. One place to catch up.</Text>

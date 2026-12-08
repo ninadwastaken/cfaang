@@ -1,3 +1,4 @@
+import SavedPlacesLink from '../components/SavedPlacesLink';
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
@@ -55,7 +56,8 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
   }
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={ui.screen}>
     <ScrollView contentContainerStyle={ui.content}>
-      <Text style={ui.eyebrow}>MEETING SPOTS{category ? ` · ${category.toUpperCase()}` : ''}</Text>
+      <SavedPlacesLink />
+          <Text style={ui.eyebrow}>MEETING SPOTS{category ? ` · ${category.toUpperCase()}` : ''}</Text>
       <Text style={ui.title}>Make time{'\n'}to meet.</Text>
       {valid && <Text style={ui.body}>{person1.name} ↔ {person2.name}</Text>}
       <View style={ui.notice}><Text style={ui.noticeText}>Places near your geographic midpoint. Distances and differences measure straight lines. Rough walking times use a simple distance formula, not actual routes or transit schedules. Place details may be incomplete or outdated.</Text></View>
