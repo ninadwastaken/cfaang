@@ -1,3 +1,5 @@
+import { cachedMeeting, rememberMeeting } from '../utils/meetingCache';
+import SavedPlacesLink from '../components/SavedPlacesLink';
 import { useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
@@ -12,6 +14,7 @@ import DirectionsButton from '../components/DirectionsButton';
 import { useSearch } from '../state/SearchProvider';
 import SharePlaceButton from '../components/SharePlaceButton';
 import WalkingLimitSelector from '../components/WalkingLimitSelector';
+import SavePlaceButton from '../components/SavePlaceButton';
 import PlaceDetails from '../components/PlaceDetails';
 
 type SearchState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'success'; data: MeetingResponse };
@@ -31,6 +34,7 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
   const sort = draft.sort;
   const maxWalk = draft.maxWalk ?? null;
   const radius = 5000;
+  const cacheKey = JSON.stringify([person1, person2, category, sort, maxWalk, radius]);
   const [attempt, setAttempt] = useState(0);
   const [searchState, setState] = useState<SearchState>({ status: 'loading' });
   const valid = !!person1 && !!person2 && !!category;
@@ -40,21 +44,23 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
     if (!person1 || !person2 || !category) {
       return;
     }
+    const cached = attempt === 0 ? cachedMeeting(cacheKey) : undefined;
     const controller = new AbortController();
-    getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk)
-      .then(data => { if (!controller.signal.aborted) setState({ status: 'success', data }); })
+    (cached ? Promise.resolve(cached) : getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk))
+      .then(data => { if (!controller.signal.aborted) { if (!cached) rememberMeeting(cacheKey, data); setState({ status: 'success', data }); } })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setState({ status: 'error', message: error instanceof Error ? error.message : 'Could not load meeting spots.' });
       });
     return () => controller.abort();
-  }, [person1, person2, category, radius, attempt, sort, maxWalk]);
+  }, [person1, person2, category, radius, attempt, sort, maxWalk, cacheKey]);
   function edit() {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={ui.screen}>
     <ScrollView contentContainerStyle={ui.content}>
-      <Text style={ui.eyebrow}>MEETING SPOTS{category ? ` · ${category.toUpperCase()}` : ''}</Text>
+      <SavedPlacesLink />
+          <Text style={ui.eyebrow}>MEETING SPOTS{category ? ` · ${category.toUpperCase()}` : ''}</Text>
       <Text style={ui.title}>Make time{'\n'}to meet.</Text>
       {valid && <Text style={ui.body}>{person1.name} ↔ {person2.name}</Text>}
       <View style={ui.notice}><Text style={ui.noticeText}>Places near your geographic midpoint. Distances and differences measure straight lines. Rough walking times use a simple distance formula, not actual routes or transit schedules. Place details may be incomplete or outdated.</Text></View>
@@ -91,11 +97,13 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
           {valid && <Pressable accessibilityRole="button" style={ui.button} onPress={() => { setState({ status: 'loading' }); setAttempt(value => value + 1); }}><Text style={ui.buttonText}>Try again</Text></Pressable>}
         </View>}
         {state.status === 'success' && <>
+          <Text style={ui.body}>Results are kept for up to five minutes while you browse. Refresh to check for updates.</Text>
+          <Pressable accessibilityRole="button" style={ui.button} onPress={() => { setState({ status: 'loading' }); setAttempt(value => value + 1); }}><Text style={ui.buttonText}>Refresh results</Text></Pressable>
           <Text style={ui.label}>{state.data.count} {state.data.count === 1 ? 'place' : 'places'} found</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['list', 'map'] as const).map(mode => <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: view === mode }}
               style={[ui.button, { flex: 1, backgroundColor: view === mode ? colors.green : '#E5EBDD' }]}
-              onPress={() => { setView(mode); setSelected(0); }}>
+              onPress={() => setView(mode)}>
               <Text style={[ui.buttonText, { color: view === mode ? '#FFFFFF' : colors.green }]}>{mode === 'list' ? 'List' : 'Map'}</Text>
             </Pressable>)}
           </View>
@@ -133,6 +141,7 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
                   : `Farther from ${spot.dist_1 > spot.dist_2 ? 'your' : 'their'} starting point.`}
               </Text>
             </View>
+            <SavePlaceButton place={spot} />
             <SharePlaceButton spot={spot} />
             {person1 && <DirectionsButton origin={person1} destination={spot} person="your" />}
             {person2 && <DirectionsButton origin={person2} destination={spot} person="their" />}
