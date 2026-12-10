@@ -345,9 +345,16 @@ class Token(Resource):
 
         username = data.get("username")
         password = data.get("password")
+        try:
+            name = data.get("name")
+        except:
+            name = "generic_token"
 
         if not username or not password:
             raise wz.BadRequest('Username and password required.')
+
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 64:
+            raise wz.BadRequest('Token name must be 1–64 characters.')
 
         user = get_user(username)
         
@@ -360,7 +367,7 @@ class Token(Resource):
             raise wz.Unauthorized('Invalid credentials.')
 
         # auth good, make token
-        new_token_data = create_new_api_token(user.uuid)
+        new_token_data = create_new_api_token(user.uuid, name)
 
         if not new_token_data:
             return {'message': 'Failed to create token.'}, HTTPStatus.INTERNAL_SERVER_ERROR
@@ -389,28 +396,61 @@ class Token(Resource):
 
     @api.response(HTTPStatus.OK.value, 'Token status')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')
-    @limiter.limit("30 per minute")
+    @limiter.limit("10 per minute")
     def get(self):
-        api_token_data = get_api_token_data(self.strip_token_from_header())
+        # Extract current bearer token
+        auth = request.headers.get('Authorization', '')
+
+        if not auth.startswith('Bearer '):
+            raise wz.Unauthorized('Bearer token required.')
+
+        current_token = auth.removeprefix('Bearer ').strip()
+
+        if not current_token:
+            raise wz.Unauthorized('Invalid token.')
+
+        # Authenticate current token
+        api_token_data = get_api_token_data(current_token)
 
         if not api_token_data:
             raise wz.Unauthorized('Invalid token.')
 
         now = datetime.now(timezone.utc)
 
-        if api_token_data["revoked_at"]:
-            status = 'revoked'
-        elif api_token_data["expires_at"].replace(tzinfo=timezone.utc) <= now:
-            status = 'expired'
-        else:
-            status = 'active'
+        if api_token_data["revoked_at"] is not None:
+            raise wz.Unauthorized('Token revoked.')
 
-        return {
-            'status': status,
-            'created_at': api_token_data["created_at"].isoformat(),
-            'expires_at': api_token_data["expires_at"].isoformat(),
-            'revoked_at': api_token_data["revoked_at"].isoformat() if api_token_data["revoked_at"] else None
-        }, HTTPStatus.OK
+        if api_token_data["expires_at"].replace(tzinfo=timezone.utc) <= now:
+            raise wz.Unauthorized('Token expired.')
+
+        # Retrieve all tokens belonging to this user
+        tokens = get_user_api_tokens(api_token_data["uid"])
+
+        token_list = []
+
+        for token in tokens:
+            expires_at = token.expires_at.replace(tzinfo=timezone.utc)
+
+            if token.revoked_at:
+                status = 'revoked'
+            elif expires_at <= now:
+                status = 'expired'
+            else:
+                status = 'active'
+
+            token_list.append({
+                'tid': token.tid,
+                'name': token.name,
+                'status': status,
+                'created_at': token.created_at.isoformat(),
+                'expires_at': token.expires_at.isoformat(),
+                'revoked_at': (
+                    token.revoked_at.isoformat()
+                    if token.revoked_at else None
+                )
+            })
+
+        return {'tokens': token_list}, HTTPStatus.OK        
 
     @api.response(HTTPStatus.OK.value, 'Token status')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')

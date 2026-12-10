@@ -27,6 +27,9 @@ def requires_db(fn):
     return wrapper
 
 # generic getters
+def get_user_api_tokens(input_uid):
+    return ApiTokens.query.filter_by(uid=input_uid).all()
+
 def get_api_token_data(input_token):
     '''
         returning only the uid, created_at, revoked_at, and expires_at fields
@@ -158,14 +161,14 @@ def create_new_user(username, password):
 
     return new_user
 
-def create_new_api_token(input_uid):
+def create_new_api_token(input_uid, input_name):
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode()).hexdigest()
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     expires = now + timedelta(days=7)
 
-    api_token = ApiTokens(uid=input_uid, token_hash=token_hash, created_at=now, expires_at=expires)
+    api_token = ApiTokens(uid=input_uid, name=input_name, token_hash=token_hash, created_at=now, expires_at=expires)
 
     if not api_token:
         return None
@@ -177,6 +180,7 @@ def create_new_api_token(input_uid):
 
     token_data = {
         "uid": input_uid,
+        "name": input_name,
         "created_at": now,
         "revoked_at": None,
         "expires_at": expires

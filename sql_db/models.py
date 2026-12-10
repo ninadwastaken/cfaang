@@ -38,6 +38,7 @@ class ApiTokens(sql_db.Model):
 
     tid = sql_db.Column(sql_db.Integer, primary_key=True)
     uid = sql_db.Column(sql_db.Integer, sql_db.ForeignKey("users.uid"), nullable=False)
+    name = sql_db.Column(sql_db.String(64), nullable=True)
     token_hash = sql_db.Column(sql_db.String(64), index=True, unique=True, nullable=False) # stored as sha256 hash, plaintext token must never be stored in the database!
     created_at = sql_db.Column(sql_db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     expires_at = sql_db.Column(sql_db.DateTime(timezone=True), nullable=False)
