@@ -27,8 +27,10 @@ The Swagger docs for all endpoints are at http://127.0.0.1:8000/.
 
 ## Mobile app connection
 
-The app checks Flask's `/health` endpoint on launch and offers a retry if the
-connection fails. This checks API availability; it does not check MongoDB.
+The app checks Flask's `/health` endpoint on launch, then `/ready` if the API
+is reachable. The connection card shows API and database status separately,
+explains which check failed, and offers **Retry connection** to run both checks
+again. Database readiness confirms connectivity, not imported places or indexes.
 
 Use `/ready` to check MongoDB connectivity. It pings MongoDB with a five-second
 database time budget and returns HTTP 200 with `{"status": "ok"}` on success,
@@ -76,6 +78,10 @@ Landmark coordinates are approximate; address search and live device location
 are not implemented. Distances are straight-line meters
 converted to kilometers. Rough walking estimates assume 80 meters per minute
 and a 1.3 street-distance factor; they are not calculated routes or transit times.
+The **Open now** filter reads each place's OpenStreetMap `opening_hours` tag
+in NYC time and hides places listed as closed. Places with no hours, or hours
+too complex to read (holidays, sunrise, month ranges), still show up and are
+labeled so people can check with the venue.
 Results follow the
 selected ordering: fairest (shortest longer straight-line trip first) or
 closest to the midpoint. Transit fairness is not calculated. The backend
@@ -105,22 +111,26 @@ Flask on the host, or explicitly publish the Docker API to your trusted LAN.
 Running `local.sh` alone does not start MongoDB.
 
 Choose two starting points, select a category, and tap **Find meeting spots**.
-Starting points, category, and sort preference are saved on the device.
+Starting points, category, walking limit, and sort preference are saved on the device.
+Use **Swap starting locations** to exchange the two selected locations; the
+new order is saved automatically.
 Result cards show an address and listed opening hours when those details are
 available in the imported place data. Hours are shown as provided by the source;
 the app does not calculate whether a venue is currently open.
 The app starts searching within 5 km of the midpoint. The backend can expand
 the search up to 10 km; the results screen shows the radius actually searched.
 If no places match, change the category or choose starting points closer together.
-API callers can supply `max_walk` (minutes per person), which also caps search
-widening; the mobile app does not currently send this option. Retry is available
+Choose a maximum walking time in the mobile app to send `max_walk`
+(minutes per person), or select **Unlimited** for no limit. This filters rough walking
+estimates for both people and also caps search widening; it does not calculate
+actual walking routes. Retry is available
 for network and server errors. Each result has Google Maps directions links
 starting at either person's selected starting point. **Share this place** opens native sharing with the place name,
 available address, and a destination-only Google Maps link. Maps opens
 externally; the app does not compute those routes. `/meet` and `/places` share a five-second database budget per request,
 including automatic search widening. Database connection failures and timeouts
-return HTTP 503 with a retry message. API health indicates Flask
-availability only and does not confirm MongoDB or the import is ready.
+return HTTP 503 with a retry message. The API status indicates Flask availability; the separate database status
+confirms MongoDB connectivity. Neither confirms that places have been imported.
 
 Screens live in `mobile/src/app/`; API contracts and category mappings are in
 `mobile/api.ts`, and landmark presets are in `mobile/src/data/landmarks.ts`.
@@ -137,8 +147,9 @@ Mobile checks: `npm run lint`, `npm run typecheck`, and `npm test` from
 
 make all_tests
 
-This runs server lint and tests, places tests, and places importer tests.
-Note: the /states test needs MongoDB running locally.
+This runs setup-check tests, server lint and tests, places tests, and all
+data tests (including the places importer and database helpers).
+These suites mock database access and do not need MongoDB running locally.
 
 ## Production
 

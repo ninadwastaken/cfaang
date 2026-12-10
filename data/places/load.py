@@ -45,6 +45,10 @@ def fetch_places(url, query, fallback_urls=()):
             data = response.json()
         except ValueError:
             raise SystemExit("Overpass returned invalid JSON; database records were not changed.") from None
+        if not isinstance(data, dict):
+            raise SystemExit(
+                "Overpass response must be a JSON object; "
+                "database records were not changed.")
         # Overpass can return HTTP 200 with an error and incomplete results.
         if data.get('remark'):
             raise SystemExit(f"Overpass returned incomplete results: {data['remark']}. "

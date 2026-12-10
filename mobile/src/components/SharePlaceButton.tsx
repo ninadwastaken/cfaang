@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { findNodeHandle, Pressable, Share, Text, View } from 'react-native';
-import type { MeetingSpot } from '../../api';
+import type { SavedPlace } from '../utils/savedPlaces';
 import { placeDetails } from '../data/place-details';
 import { sharePlaceContent } from '../utils/sharePlace';
 import { ui } from './ui';
 
-export default function SharePlaceButton({ spot }: { spot: MeetingSpot }) {
+export default function SharePlaceButton({ spot }: { spot: SavedPlace }) {
   const anchor = useRef<View>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

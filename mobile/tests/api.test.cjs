@@ -130,3 +130,40 @@ test('rejects invalid walking limits before sending a request', async () => {
     await assert.rejects(api.getMeetingSpots(p1, p2, 'Parks', 5000, undefined, 'fair', value), /Walking limit/);
   }
 });
+
+test('accepts a smaller positive search radius when walking time caps the backend search', async () => {
+  const api = client(async () => ({ ok: true, json: async () => ({ ...result, radius: 953.8461538461538 }) }));
+  assert.equal((await api.getMeetingSpots(p1, p2, 'Cafés', 5000, undefined, 'fair', 15)).radius, 953.8461538461538);
+  for (const radius of [0, -1, NaN, 10001]) {
+    const bad = client(async () => ({ ok: true, json: async () => ({ ...result, radius }) }));
+    await assert.rejects(bad.getMeetingSpots(p1, p2, 'Cafés', 5000, undefined, 'fair', 15), /unexpected meeting results/);
+  }
+});
+
+
+test('unlimited searches still reject smaller-than-requested response radii', async () => {
+  const api = client(async () => ({ ok: true, json: async () => ({ ...result, radius: 1000 }) }));
+  await assert.rejects(api.getMeetingSpots(p1, p2, 'Cafés', 5000, undefined, 'fair', null), /unexpected meeting results/);
+});
+
+test('sends open_now only when the filter is on', async () => {
+  for (const openNow of [undefined, false, true]) {
+    const api = client(async url => {
+      assert.equal(new URL(url).searchParams.get('open_now'), openNow ? 'true' : null);
+      return { ok: true, json: async () => result };
+    });
+    await api.getMeetingSpots(p1, p2, 'Cafés', 5000, undefined, 'fair', null, openNow);
+  }
+});
+test('accepts open, closed, unknown, and missing open_now on spots', async () => {
+  for (const openNow of [true, false, null, undefined]) {
+    const api = client(async () => ({ ok: true, json: async () => ({ ...result,
+      Spots: [{ ...spot, open_now: openNow }], count: 1 }) }));
+    assert.equal((await api.getMeetingSpots(p1, p2, 'Cafés')).Spots[0].open_now, openNow);
+  }
+  for (const openNow of ['true', 1, {}]) {
+    const api = client(async () => ({ ok: true, json: async () => ({ ...result,
+      Spots: [{ ...spot, open_now: openNow }], count: 1 }) }));
+    await assert.rejects(api.getMeetingSpots(p1, p2, 'Cafés'), /unexpected meeting results/);
+  }
+});

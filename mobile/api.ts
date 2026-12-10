@@ -27,6 +27,7 @@ export interface MeetingSpot extends Point {
   gap: number;
   walk_min_1?: number;
   walk_min_2?: number;
+  open_now?: boolean | null;
   properties: Record<string, string>;
 }
 export interface MeetingResponse { midpoint: Point; radius: number; Spots: MeetingSpot[]; count: number }
@@ -72,7 +73,8 @@ function isPoint(value: unknown): value is Point {
   return Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 && Number.isFinite(point.lon) && Math.abs(point.lon) <= 180;
 }
 export async function getMeetingSpots(person1: Point, person2: Point, category: Category,
-  radius = 5000, signal?: AbortSignal, sort: MeetingSort = 'fair', maxWalk?: number | null): Promise<MeetingResponse> {
+  radius = 5000, signal?: AbortSignal, sort: MeetingSort = 'fair', maxWalk?: number | null,
+  openNow = false): Promise<MeetingResponse> {
   if (!meetingSorts.includes(sort)) throw new Error('Choose a valid meeting sort option.');
   if (!isPoint(person1) || !isPoint(person2)) throw new Error('Choose two valid starting locations.');
   if (!Number.isFinite(radius) || radius <= 0 || radius > 10000) throw new Error('Search radius must be between 1 and 10000 meters.');
@@ -80,12 +82,15 @@ export async function getMeetingSpots(person1: Point, person2: Point, category: 
   const query = new URLSearchParams({ lat1: String(person1.lat), lon1: String(person1.lon),
     lat2: String(person2.lat), lon2: String(person2.lon), ...filters[category], radius: String(radius), limit: '50', sort });
   if (maxWalk != null) query.set('max_walk', String(maxWalk));
+  if (openNow) query.set('open_now', 'true');
   const data = await request(`/meet?${query}`, signal) as MeetingResponse | null;
-  if (!data || !Number.isFinite(data.radius) || data.radius < radius || data.radius > 10000 ||
+  if (!data || !Number.isFinite(data.radius) || data.radius <= 0 ||
+      (maxWalk == null && data.radius < radius) || data.radius > 10000 ||
       !isPoint(data.midpoint) || !Array.isArray(data.Spots) || data.count !== data.Spots.length ||
       !data.Spots.every(spot => isPoint(spot) && (spot.name === null || typeof spot.name === 'string') &&
         [spot.dist_1, spot.dist_2, spot.dist_mid, spot.gap].every(distance => Number.isFinite(distance) && distance >= 0) &&
         [spot.walk_min_1, spot.walk_min_2].every(minutes => minutes === undefined || (Number.isInteger(minutes) && minutes >= 0)) &&
+        (spot.open_now === undefined || spot.open_now === null || typeof spot.open_now === 'boolean') &&
         spot.properties && typeof spot.properties === 'object')) {
     throw new Error('The API returned unexpected meeting results.');
   }

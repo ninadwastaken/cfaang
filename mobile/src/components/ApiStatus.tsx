@@ -30,12 +30,14 @@ export default function ApiStatus() {
     <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
       <Text style={ui.body}>API: {connection.api === 'ok' ? 'Connected' : connection.api === 'checking' ? 'Checking…' : 'Unavailable'}</Text>
       <Text style={ui.body}>Database: {connection.database === 'ok' ? 'Reachable' : connection.database === 'checking' ? 'Checking…' : connection.database === 'error' ? 'Unavailable' : 'Not checked'}</Text>
-      {!!connection.error && <Text style={ui.error}>{connection.error}</Text>}
+      {connection.api === 'error' && <Text style={ui.body}>The API is unavailable. Check your connection and that the server is running, then retry.</Text>}
+      {connection.database === 'error' && <Text style={ui.body}>The API is running, but the database is unavailable. Meeting searches may fail until the database reconnects. Retry to check again.</Text>}
+      {!!connection.error && <Text accessibilityRole="alert" style={ui.error}>{connection.error}</Text>}
       {connection.database === 'ok' && <Text style={ui.body}>Database connectivity confirmed. This does not check whether places have been imported.</Text>}
     </View>
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: checking }} disabled={checking} onPress={() => {
       setConnection(initial);
       setAttempt(value => value + 1);
-    }} style={[ui.button, checking && { opacity: 0.6 }]}><Text style={ui.buttonText}>{checking ? 'Checking connection…' : 'Check again'}</Text></Pressable>
+    }} style={[ui.button, checking && { opacity: 0.6 }]}><Text style={ui.buttonText}>{checking ? 'Checking connection…' : connection.api === 'error' || connection.database === 'error' ? 'Retry connection' : 'Check again'}</Text></Pressable>
   </View>;
 }

@@ -122,7 +122,8 @@ def test_meet(mock_find):
     mock_find.assert_called_with((40.73, -73.99), (40.68, -73.97),
                                  radius=1000.0, category='amenity',
                                  place_type='cafe', limit=50,
-                                 sort='fair', max_walk=None)
+                                 sort='fair', max_walk=None,
+                                 open_now=False)
 
 
 @patch('places.meet.find_spots', return_value=FAKE_MEET)
@@ -180,6 +181,26 @@ def test_meet_too_far_apart_for_max_walk(mock_db):
     assert resp.status_code == BAD_REQUEST
     assert 'too far apart' in resp.get_json()['message']
     mock_db.assert_not_called()
+
+
+@pytest.mark.parametrize('value, expected', [
+    ('true', True), ('1', True), ('True', True), ('false', False),
+    ('0', False)])
+@patch('places.meet.find_spots', return_value=FAKE_MEET)
+def test_meet_open_now(mock_find, value, expected):
+    resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
+        'lat1': 40.73, 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97,
+        'open_now': value})
+    assert resp.status_code == OK
+    assert mock_find.call_args.kwargs['open_now'] is expected
+
+
+def test_meet_bad_open_now():
+    resp = TEST_CLIENT.get(ep.MEET_EP, query_string={
+        'lat1': 40.73, 'lon1': -73.99, 'lat2': 40.68, 'lon2': -73.97,
+        'open_now': 'maybe'})
+    assert resp.status_code == BAD_REQUEST
+    assert 'open_now' in resp.get_json()['message']
 
 
 def test_meet_missing_person():
