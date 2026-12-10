@@ -78,6 +78,10 @@ Landmark coordinates are approximate; address search and live device location
 are not implemented. Distances are straight-line meters
 converted to kilometers. Rough walking estimates assume 80 meters per minute
 and a 1.3 street-distance factor; they are not calculated routes or transit times.
+The **Open now** filter reads each place's OpenStreetMap `opening_hours` tag
+in NYC time and hides places listed as closed. Places with no hours, or hours
+too complex to read (holidays, sunrise, month ranges), still show up and are
+labeled so people can check with the venue.
 Results follow the
 selected ordering: fairest (shortest longer straight-line trip first) or
 closest to the midpoint. Transit fairness is not calculated. The backend
