@@ -5,6 +5,8 @@ from sql_db.transactions import *
 import hashlib
 from datetime import datetime, timezone
 
+import logging
+
 # Actions
 CREATE = 'CREATE'
 READ = 'READ'
@@ -24,7 +26,29 @@ PLACES = 'places'
 MEET = 'meet'
 ENDPOINTS = 'endpoints'
 
-# TODO: add ways to reduce lookups, maybe caching?
+# loggin setup
+logger = logging.getLogger("security")
+logger.setLevel(logging.INFO)
+
+handler = logging.FileHandler("security.log")
+handler.setFormatter(
+    logging.Formatter(
+        "%(asctime)s - %(levelname)s - %(message)s"
+    )
+)
+
+logger.addHandler(handler)
+
+def log_security_event(event, endpoint_name, action, uid=None, reason=None):
+    logger.info(
+        "event=%s uid=%s endpoint=%s action=%s reason=%s",
+        event,
+        uid,
+        endpoint_name,
+        action,
+        reason
+    )
+
 def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
     if not auth_header or action not in ACTION_MASKS:
         return False
@@ -40,20 +64,64 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
     api_token_data = get_api_token_data(input_token_hash)
 
     if not api_token_data: # no matching token data found
+        log_security_event(
+            event="authentication_failed",
+            endpoint_name=endpoint_name,
+            action=action,
+            reason="invalid_token"
+        )
         return False
 
     if api_token_data["revoked_at"] is not None: # found token is revoked
+        log_security_event(
+            event="authentication_failed",
+            endpoint_name=endpoint_name,
+            action=action,
+            reason="invalid_token"
+        )
         return False
 
     if api_token_data["expires_at"] <= datetime.now(timezone.utc): # found token is expired
+        log_security_event(
+            event="authentication_failed",
+            endpoint_name=endpoint_name,
+            action=action,
+            reason="invalid_token"
+        )
         return False
 
     # second check if authorized (i.e. api token's associated user has sufficient permissions to do the action on the endpoint)
     epid = get_endpoint_id(endpoint_name)
 
     if not epid:
+        log_security_event(
+            event="endpoint_not_found",
+            endpoint_name=endpoint_name,
+            action=action,
+            uid=api_token_data["uid"],
+            reason="unknown_endpoint"
+        )
         return False
 
     mask = get_user_permissions(api_token_data["uid"], epid)
 
-    return bool(mask & ACTION_MASKS[action])
+    permitted = bool(mask & ACTION_MASKS[action])
+
+    if not permitted:
+        log_security_event(
+            event="authorization_denied",
+            endpoint_name=endpoint_name,
+            action=action,
+            uid=api_token_data["uid"],
+            reason="insufficient_permissions"
+        )
+    else:
+        log_security_event(
+            event="authorization_granted",
+            endpoint_name=endpoint_name,
+            action=action,
+            uid=api_token_data["uid"]
+        )
+
+    return permitted
+
