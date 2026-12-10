@@ -13,7 +13,7 @@ function load(file) {
 }
 const { encodeSearch, decodeSearch } = load('src/utils/savedSearch.ts');
 const draft = { person1: { name: 'My map pin', lat: 40.74234567, lon: -73.98765432 },
-  person2: { name: 'Grand Central', lat: 40.7527, lon: -73.9772 }, category: 'Parks', sort: 'closest', maxWalk: null };
+  person2: { name: 'Grand Central', lat: 40.7527, lon: -73.9772 }, category: 'Parks', sort: 'closest', maxWalk: null, openNow: false };
 test('restores both precise starting points, category, and sort across serialization', () => {
   assert.equal(JSON.stringify(decodeSearch(encodeSearch(draft))), JSON.stringify(draft));
 });
@@ -50,5 +50,16 @@ test('older saved searches migrate to Unlimited without losing locations or pref
 test('rejects unsupported or corrupt saved walking limits', () => {
   for (const maxWalk of [0, -1, '30', 20, {}, []]) {
     assert.equal(decodeSearch(JSON.stringify({ version: 1, ...draft, maxWalk })), null);
+  }
+});
+test('restores the open-now filter and defaults older searches to any time', () => {
+  for (const openNow of [true, false]) {
+    assert.equal(JSON.stringify(decodeSearch(encodeSearch({ ...draft, openNow }))), JSON.stringify({ ...draft, openNow }));
+  }
+  const legacy = { version: 1, ...draft };
+  delete legacy.openNow;
+  assert.equal(decodeSearch(JSON.stringify(legacy)).openNow, false);
+  for (const openNow of ['true', 1, null]) {
+    assert.equal(decodeSearch(JSON.stringify({ version: 1, ...draft, openNow })), null);
   }
 });
