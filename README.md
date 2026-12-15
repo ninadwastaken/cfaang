@@ -146,7 +146,7 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/endpoints
 ```
  
 A missing or unauthorized token on `/endpoints`, `/places`, or `/meet`
-returns 403.
+returns 403. Note, default users (i.e., your user once registered) do not have administrative permissions to view `/endpoints`. To do so, request a token from the test admin user dev:dev. We do realize the Swagger exposure defeats the purpose of authorization `/endpoints`, but it is a good test of our RBAC.
  
 ### List and revoke tokens
  
