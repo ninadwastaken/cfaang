@@ -56,7 +56,34 @@ cache.init_app(app)
 
 init_db(app)
 CORS(app)
-api = Api(app)
+
+# Declares the Bearer token header so Swagger UI shows an "Authorize"
+# button and sends "Authorization: Bearer <token>" on protected calls.
+AUTHORIZATIONS = {
+    'Bearer': {
+        'type': 'apiKey',
+        'in': 'header',
+        'name': 'Authorization',
+        'description': (
+            'API token from POST /token. Enter it exactly as: '
+            'Bearer <access_token>'
+        ),
+    }
+}
+
+api = Api(
+    app,
+    title='NYC Places API',
+    description=(
+        'Find NYC places and meeting spots between two people. '
+        'Protected endpoints take an "Authorization: Bearer <token>" '
+        'header; get a token by registering (POST /register) and then '
+        'logging in (POST /token). Rate-limited endpoints return '
+        '429 Too Many Requests when the limit is exceeded and include '
+        'X-RateLimit-* headers in their responses.'
+    ),
+    authorizations=AUTHORIZATIONS,
+)
 
 ENDPOINT_EP = '/endpoints'
 ENDPOINT_RESP = 'Available endpoints'
@@ -83,14 +110,44 @@ USERNAME_PASSWORD_MODEL = api.model('UserRegistration', {
     'username': fields.String(
         required=True,
         min_length=3,
-        max_length=64
+        max_length=64,
+        description='Desired username (3-64 characters). Must be unique.',
+        example='alice'
     ),
     'password': fields.String(
         required=True,
         min_length=12,
-        max_length=128
+        max_length=128,
+        description='Account password (12-128 characters). Stored hashed.',
+        example='correct-horse-battery'
     )
 })
+
+TOKEN_REQUEST_MODEL = api.model('TokenRequest', {
+    'username': fields.String(
+        required=True,
+        description='Username of an existing account.',
+        example='alice'
+    ),
+    'password': fields.String(
+        required=True,
+        description='Password for that account.',
+        example='correct-horse-battery'
+    ),
+    'name': fields.String(
+        required=False,
+        default='generic_token',
+        description=(
+            'Optional label for the token (1-64 characters, not blank). '
+            'Defaults to "generic_token".'
+        ),
+        example='my-laptop'
+    )
+})
+
+PLACE_CATEGORIES = [
+    'amenity', 'leisure', 'tourism', 'historic', 'natural', 'shop'
+]
 
 
 def flag(value):
@@ -137,6 +194,13 @@ class HelloWorld(Resource):
     The purpose of the HelloWorld class is to have a simple test to see if the
     app is working at all.
     """
+    @api.doc(description=(
+        'A trivial smoke test. Returns a fixed JSON greeting so you can '
+        'confirm the app is reachable. Takes no parameters, no request '
+        'body, and no special headers. No authentication required.'
+    ))
+    @api.response(HTTPStatus.OK.value,
+                  'Success. Returns {"hello": "world"}.')
     def get(self):
         """
         A trivial endpoint to see if the server is running.
@@ -150,6 +214,22 @@ class Endpoints(Resource):
     This class will serve as live, fetchable documentation of what endpoints
     are available in the system.
     """
+    @api.doc(
+        security='Bearer',
+        description=(
+            'Returns a sorted list of every URL rule registered in the '
+            'app, which acts as live documentation of what is available. '
+            'Takes no query parameters and no request body. '
+            'Headers: "Authorization: Bearer <token>" - required if the '
+            'caller must be permitted to read this resource (see '
+            'security settings); otherwise the request is rejected '
+            'with 403.'
+        )
+    )
+    @api.response(HTTPStatus.OK.value,
+                  'Success. Returns {"Available endpoints": [...]}.')
+    @api.response(HTTPStatus.FORBIDDEN.value,
+                  'Caller is not authorized to read this resource.')
     def get(self):
         """
         The `get()` method will return a sorted list of available endpoints.
@@ -168,7 +248,14 @@ class States(Resource):
     """
     The get method will return a list of all states in the database.
     """
-    @api.response(HTTPStatus.OK.value, 'Success')
+    @api.doc(description=(
+        'Returns every state stored in the database under the "States:" '
+        'key. Takes no query parameters and no request body. '
+        'No authentication or special headers required. '
+        'Responds with 503 if the database cannot be reached.'
+    ))
+    @api.response(HTTPStatus.OK.value,
+                  'Success. Returns {"States:": [...]}.')
     @api.response(HTTPStatus.SERVICE_UNAVAILABLE.value, 'Service Unavailable')
     def get(self):
         """
@@ -185,15 +272,57 @@ class Places(Resource):
     """
     Get NYC places, optionally filtered by category and type.
     """
-    @api.doc(params={
-        'category': 'One of: amenity, leisure, tourism, historic, '
-                    'natural, shop',
-        'type': 'Type within the category, like park or museum',
-        'amenity': 'Shortcut for category=amenity&type=<value>',
-        'limit': 'Max results to return (default 50, max 500)',
-    })
+    @api.doc(
+        security='Bearer',
+        description=(
+            'Returns NYC places from the database, optionally filtered '
+            'by category and type (for example '
+            '/places?category=leisure&type=park). With no filters, '
+            'returns places up to the limit. '
+            'Takes no request body. '
+            'Headers: "Authorization: Bearer <token>" - required if the '
+            'caller must be permitted to read places (otherwise 403). '
+            'Rate limit: 30 requests per minute per IP. '
+            'Response: {"Places": [...], "count": <number returned>}.'
+        ),
+        params={
+            'category': {
+                'description': 'Place category to filter by.',
+                'in': 'query',
+                'type': 'string',
+                'enum': PLACE_CATEGORIES,
+            },
+            'type': {
+                'description': (
+                    'Type within the category, like park or museum.'
+                ),
+                'in': 'query',
+                'type': 'string',
+            },
+            'amenity': {
+                'description': (
+                    'Shortcut for category=amenity&type=<value>. '
+                    'Overrides category and type if given.'
+                ),
+                'in': 'query',
+                'type': 'string',
+            },
+            'limit': {
+                'description': 'Max results to return (max 500).',
+                'in': 'query',
+                'type': 'integer',
+                'default': 50,
+            },
+        }
+    )
     @api.response(HTTPStatus.OK.value, 'Success')
-    @api.response(HTTPStatus.BAD_REQUEST.value, 'Bad query parameters')
+    @api.response(HTTPStatus.BAD_REQUEST.value,
+                  'Bad query parameters (e.g. limit is not a number, or '
+                  'an invalid category/type/limit value).')
+    @api.response(HTTPStatus.FORBIDDEN.value,
+                  'Caller is not authorized to read places.')
+    @api.response(HTTPStatus.TOO_MANY_REQUESTS.value,
+                  'Rate limit exceeded (30 per minute).')
     @api.response(HTTPStatus.SERVICE_UNAVAILABLE.value, 'Database unavailable')
     @limiter.limit("30 per minute")
     def get(self):
@@ -227,28 +356,124 @@ class Meet(Resource):
     """
     Find places to meet between two people.
     """
-    @api.doc(params={
-        'lat1': 'Latitude of person 1 (required)',
-        'lon1': 'Longitude of person 1 (required)',
-        'lat2': 'Latitude of person 2 (required)',
-        'lon2': 'Longitude of person 2 (required)',
-        'radius': 'Search radius around the midpoint in meters '
-                  '(default 1000, max 10000)',
-        'category': 'One of: amenity, leisure, tourism, historic, '
-                    'natural, shop',
-        'type': 'Type within the category, like cafe or park',
-        'amenity': 'Shortcut for category=amenity&type=<value>',
-        'limit': 'Max results to return (default 50, max 500)',
-        'sort': 'fair (shortest longer trip first, default), closest '
-                '(closest to the midpoint first), or total (least '
-                'combined walking first)',
-        'max_walk': 'Skip spots where either person walks more than this '
-                    'many minutes (optional)',
-        'open_now': 'true to skip spots whose listed hours say they are '
-                    'closed right now (spots with no hours stay)',
-    })
+    @api.doc(
+        security='Bearer',
+        description=(
+            'Finds places to meet between two people. Computes the '
+            'midpoint of the two locations, searches within the given '
+            'radius of it, and ranks the spots by the chosen sort order. '
+            'Example: /meet?lat1=40.73&lon1=-73.99&lat2=40.68&lon2=-73.97'
+            '&type=cafe. '
+            'Takes no request body. '
+            'Headers: "Authorization: Bearer <token>" - required if the '
+            'caller must be permitted to read meet (otherwise 403). '
+            'Rate limit: 30 requests per minute per IP. '
+            'Response: {"midpoint": ..., "radius": ..., "Spots": [...], '
+            '"count": <number returned>}. '
+            'If type is given without a category, category defaults to '
+            '"amenity".'
+        ),
+        params={
+            'lat1': {
+                'description': 'Latitude of person 1.',
+                'in': 'query',
+                'type': 'number',
+                'required': True,
+            },
+            'lon1': {
+                'description': 'Longitude of person 1.',
+                'in': 'query',
+                'type': 'number',
+                'required': True,
+            },
+            'lat2': {
+                'description': 'Latitude of person 2.',
+                'in': 'query',
+                'type': 'number',
+                'required': True,
+            },
+            'lon2': {
+                'description': 'Longitude of person 2.',
+                'in': 'query',
+                'type': 'number',
+                'required': True,
+            },
+            'radius': {
+                'description': (
+                    'Search radius around the midpoint in meters '
+                    '(max 10000).'
+                ),
+                'in': 'query',
+                'type': 'number',
+                'default': 1000,
+            },
+            'category': {
+                'description': 'Place category to filter by.',
+                'in': 'query',
+                'type': 'string',
+                'enum': PLACE_CATEGORIES,
+            },
+            'type': {
+                'description': (
+                    'Type within the category, like cafe or park.'
+                ),
+                'in': 'query',
+                'type': 'string',
+            },
+            'amenity': {
+                'description': (
+                    'Shortcut for category=amenity&type=<value>. '
+                    'Overrides category and type if given.'
+                ),
+                'in': 'query',
+                'type': 'string',
+            },
+            'limit': {
+                'description': 'Max results to return (max 500).',
+                'in': 'query',
+                'type': 'integer',
+                'default': 50,
+            },
+            'sort': {
+                'description': (
+                    'Sort order. fair = shortest longer trip first; '
+                    'closest = closest to the midpoint first; '
+                    'total = least combined walking first.'
+                ),
+                'in': 'query',
+                'type': 'string',
+                'enum': ['fair', 'closest', 'total'],
+                'default': 'fair',
+            },
+            'max_walk': {
+                'description': (
+                    'Skip spots where either person walks more than this '
+                    'many minutes (optional).'
+                ),
+                'in': 'query',
+                'type': 'number',
+            },
+            'open_now': {
+                'description': (
+                    'true to skip spots whose listed hours say they are '
+                    'closed right now (spots with no hours stay). '
+                    'Accepts true/1/yes or false/0/no.'
+                ),
+                'in': 'query',
+                'type': 'boolean',
+                'default': False,
+            },
+        }
+    )
     @api.response(HTTPStatus.OK.value, 'Success')
-    @api.response(HTTPStatus.BAD_REQUEST.value, 'Bad query parameters')
+    @api.response(HTTPStatus.BAD_REQUEST.value,
+                  'Bad query parameters (missing lat1/lon1/lat2/lon2, '
+                  'non-numeric values, invalid open_now, or values '
+                  'rejected by the search).')
+    @api.response(HTTPStatus.FORBIDDEN.value,
+                  'Caller is not authorized to read meet.')
+    @api.response(HTTPStatus.TOO_MANY_REQUESTS.value,
+                  'Rate limit exceeded (30 per minute).')
     @api.response(HTTPStatus.SERVICE_UNAVAILABLE.value, 'Database unavailable')
     @limiter.limit("30 per minute")
     def get(self):
@@ -306,6 +531,14 @@ class Health(Resource):
     """
     A simple health check to confirm the server is up.
     """
+    @api.doc(description=(
+        'Liveness check. Returns {"status": "ok"} whenever the Flask '
+        'process is running. It does not touch the database; use /ready '
+        'to check database connectivity. Takes no parameters, no request '
+        'body, and no special headers. No authentication required.'
+    ))
+    @api.response(HTTPStatus.OK.value,
+                  'Server is running. Returns {"status": "ok"}.')
     def get(self):
         """
         Returns ok if the server is running.
@@ -319,10 +552,24 @@ class Register(Resource):
     '''
     Register (create) new users.
     '''
+    @api.doc(description=(
+        'Creates a new user account. The password is hashed before '
+        'storage. After registering, call POST /token to log in and get '
+        'an API token. '
+        'Body (JSON, Content-Type: application/json): "username" '
+        '(3-64 characters) and "password" (12-128 characters), both '
+        'required. '
+        'Rate limit: 3 requests per hour per IP. '
+        'No authentication header required.'
+    ))
     @api.expect(USERNAME_PASSWORD_MODEL, validate=True)
     @api.response(HTTPStatus.CREATED.value, 'User created')
-    @api.response(HTTPStatus.BAD_REQUEST.value, 'Invalid request')
+    @api.response(HTTPStatus.BAD_REQUEST.value,
+                  'Invalid request (missing fields, or username/password '
+                  'length out of range).')
     @api.response(HTTPStatus.CONFLICT.value, 'Username already exists')
+    @api.response(HTTPStatus.TOO_MANY_REQUESTS.value,
+                  'Rate limit exceeded (3 per hour).')
     @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value,
                   'User creation failed')
     @limiter.limit("3 per hour")
@@ -358,9 +605,26 @@ class Token(Resource):
     """
     Authenticate users and manage API tokens.
     """
+    @api.doc(description=(
+        'Logs a user in and issues a new Bearer API token. Send the '
+        'returned access_token in the "Authorization: Bearer <token>" '
+        'header on protected endpoints. '
+        'Body (JSON, Content-Type: application/json): "username" and '
+        '"password" (required), and "name" (optional label, 1-64 '
+        'characters, defaults to "generic_token"). '
+        'Response: {"access_token": ..., "token_type": "Bearer", '
+        '"expires_at": <ISO 8601 UTC timestamp>}. '
+        'Rate limit: 5 per minute and 20 per hour per IP. '
+        'No authentication header required (credentials go in the body).'
+    ))
+    @api.expect(TOKEN_REQUEST_MODEL, validate=False)
     @api.response(HTTPStatus.CREATED.value, 'Token created')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid credentials')
-    @api.response(HTTPStatus.BAD_REQUEST.value, 'Invalid request')
+    @api.response(HTTPStatus.BAD_REQUEST.value,
+                  'Invalid request (missing username/password, or token '
+                  'name is not 1-64 characters).')
+    @api.response(HTTPStatus.TOO_MANY_REQUESTS.value,
+                  'Rate limit exceeded (5 per minute, 20 per hour).')
     @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value,
                   'Token creation failed')
     @limiter.limit("5 per minute; 20 per hour")
@@ -421,8 +685,26 @@ class Token(Resource):
 
         return token
 
-    @api.response(HTTPStatus.OK.value, 'Token status')
-    @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')
+    @api.doc(
+        security='Bearer',
+        description=(
+            'Lists every API token belonging to the user who owns the '
+            'token used to make this request, including revoked and '
+            'expired ones. Each entry has tid, name, status (active, '
+            'revoked, or expired), created_at, expires_at, and '
+            'revoked_at (null if not revoked). '
+            'Takes no query parameters and no request body. '
+            'Headers: "Authorization: Bearer <token>" - required, and '
+            'the token must be valid, not revoked, and not expired. '
+            'Rate limit: 10 requests per minute per IP.'
+        )
+    )
+    @api.response(HTTPStatus.OK.value,
+                  'Success. Returns {"tokens": [...]}.')
+    @api.response(HTTPStatus.UNAUTHORIZED.value,
+                  'Missing, invalid, revoked, or expired token.')
+    @api.response(HTTPStatus.TOO_MANY_REQUESTS.value,
+                  'Rate limit exceeded (10 per minute).')
     @limiter.limit("10 per minute")
     def get(self):
         # Extract current bearer token
@@ -479,8 +761,26 @@ class Token(Resource):
 
         return {'tokens': token_list}, HTTPStatus.OK
 
-    @api.response(HTTPStatus.OK.value, 'Token status')
-    @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')
+    @api.doc(
+        security='Bearer',
+        description=(
+            'Revokes the API token used to make this request (log out). '
+            'The token stops working immediately. Revoking a token that '
+            'is already revoked is not an error and returns 200. '
+            'Takes no query parameters and no request body. '
+            'Headers: "Authorization: Bearer <token>" - required; this '
+            'is the token that gets revoked. '
+            'Rate limit: 5 per minute and 20 per hour per IP. '
+            'Response: {"message": ..., "revoked_at": <ISO 8601 '
+            'timestamp>} on success.'
+        )
+    )
+    @api.response(HTTPStatus.OK.value,
+                  'Token revoked (or was already revoked).')
+    @api.response(HTTPStatus.UNAUTHORIZED.value,
+                  'Missing or invalid token.')
+    @api.response(HTTPStatus.TOO_MANY_REQUESTS.value,
+                  'Rate limit exceeded (5 per minute, 20 per hour).')
     @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value,
                   'Token revocation failed')
     @limiter.limit("5 per minute; 20 per hour")
@@ -512,6 +812,14 @@ class Token(Resource):
 class Ready(Resource):
     """Check MongoDB connectivity independently of Flask liveness."""
 
+    @api.doc(description=(
+        'Readiness check. Pings MongoDB (with a five-second time '
+        'budget) and returns {"status": "ok"} if it is reachable. '
+        'Unlike /health, this fails when the database is down, so it '
+        'suits load balancer or orchestrator readiness probes. '
+        'Takes no parameters, no request body, and no special headers. '
+        'No authentication required.'
+    ))
     @api.response(HTTPStatus.OK.value, 'MongoDB reachable')
     @api.response(HTTPStatus.SERVICE_UNAVAILABLE.value, 'Database unavailable')
     def get(self):
