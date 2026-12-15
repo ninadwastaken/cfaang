@@ -21,93 +21,69 @@ def seed_groups():
         admin = Groups(group_name="admin")
         sql_db.session.add(admin)
 
-def seed_endpoints():
-    # create /endpoints endpoint
-    if not Endpoints.query.filter_by(endpoint_name="endpoints").first():
-        endpoints = Endpoints(endpoint_name="endpoints")
-        sql_db.session.add(endpoints)
+READ = 0b0100  # must match sec.READ in security/security.py
 
-    # create /token endpoint
-    if not Endpoints.query.filter_by(endpoint_name="token").first():
-        token = Endpoints(endpoint_name="token")
-        sql_db.session.add(token)
+# endpoints that call sec.is_permitted
+PROTECTED_ENDPOINTS = ["endpoints", "places", "meet"]
+
+# permission_name -> endpoint_name
+PERMISSIONS = {
+    "endpoints-read": "endpoints",
+    "places-read": "places",
+    "meet-read": "meet",
+}
+
+# group_name -> permissions it gets
+GROUP_PERMISSIONS = {
+    "default": ["places-read", "meet-read"],                    # everything except /endpoints
+    "admin": ["endpoints-read", "places-read", "meet-read"],    # everything
+}
+
+def seed_endpoints():
+    for name in PROTECTED_ENDPOINTS:
+        if not Endpoints.query.filter_by(endpoint_name=name).first():
+            sql_db.session.add(Endpoints(endpoint_name=name))
 
 def seed_permissions():
-    # create admin permissions for /endpoints
-    endpoints = Endpoints.query.filter_by(endpoint_name="endpoints").first()
+    for perm_name, ep_name in PERMISSIONS.items():
+        endpoint = Endpoints.query.filter_by(endpoint_name=ep_name).first()
+        if not endpoint:
+            raise Exception(f"Endpoint '/{ep_name}' does not exist.")
 
-    if not endpoints:
-        raise Exception("Endpoint '/endpoints' does not exist.")
-    
-    if not Permissions.query.filter_by(permission_name="endpoints-admin").first():
-        endpoints_admin = Permissions(
-            epid=endpoints.epid,
-            permission_name="endpoints-admin",
-            mask=0b0100
-        )
-        sql_db.session.add(endpoints_admin)
-
-    # create user permissions for /token
-    token = Endpoints.query.filter_by(endpoint_name="token").first()
-
-    if not token:
-        raise Exception("Endpoint '/token' does not exist.")
-
-    if not Permissions.query.filter_by(permission_name='token-default').first():
-        token_user = Permissions(
-            epid=token.epid,
-            permission_name="token-default",
-            mask=0b1101
-        )
-        sql_db.session.add(token_user)
+        if not Permissions.query.filter_by(permission_name=perm_name).first():
+            sql_db.session.add(Permissions(
+                epid=endpoint.epid,
+                permission_name=perm_name,
+                mask=READ
+            ))
 
 def seed_group_users():
-    # associate dev to user and admin
+    # dev belongs to both default and admin
     dev = Users.query.filter_by(username="dev").first()
-    default = Groups.query.filter_by(group_name="default").first()
-    admin = Groups.query.filter_by(group_name="admin").first()
-
     if not dev:
         raise Exception("Could not find dev user")
-    elif not default:
-        raise Exception("Could not find default group")
-    elif not admin:
-        raise Exception("Could not find admin group")
 
-    if not GroupUsers.query.filter_by(gid=default.gid, uid=dev.uid).first():
-        default_dev = GroupUsers(gid=default.gid, uid=dev.uid)
-        sql_db.session.add(default_dev)
+    for group_name in ("default", "admin"):
+        group = Groups.query.filter_by(group_name=group_name).first()
+        if not group:
+            raise Exception(f"Could not find {group_name} group")
 
-    if not GroupUsers.query.filter_by(gid=admin.gid, uid=dev.uid).first():
-        admin_dev = GroupUsers(gid=admin.gid, uid=dev.uid)
-        sql_db.session.add(admin_dev)
+        if not GroupUsers.query.filter_by(gid=group.gid, uid=dev.uid).first():
+            sql_db.session.add(GroupUsers(gid=group.gid, uid=dev.uid))
 
 def seed_group_permissions():
-    # associate admin to endpoints-admin
-    admin = Groups.query.filter_by(group_name="admin").first()
-    endpoints_admin = Permissions.query.filter_by(permission_name="endpoints-admin").first()
+    for group_name, perm_names in GROUP_PERMISSIONS.items():
+        group = Groups.query.filter_by(group_name=group_name).first()
+        if not group:
+            raise Exception(f"Could not find {group_name} group")
 
-    if not admin:
-        raise Exception("Could not find admin group")
-    elif not endpoints_admin:
-        raise Exception("Could not find endpoints-admin permission")
+        for perm_name in perm_names:
+            perm = Permissions.query.filter_by(permission_name=perm_name).first()
+            if not perm:
+                raise Exception(f"Could not find {perm_name} permission")
 
-    if not GroupPermissions.query.filter_by(gid=admin.gid, pmid=endpoints_admin.pmid).first():
-        admin_endpoints_admin = GroupPermissions(gid=admin.gid, pmid=endpoints_admin.pmid)
-        sql_db.session.add(admin_endpoints_admin)
-
-    # associate default to token-default
-    default = Groups.query.filter_by(group_name="default").first()
-    token_default = Permissions.query.filter_by(permission_name="token-default").first()
-
-    if not default:
-        raise Exception("Could not find default group")
-    elif not token_default:
-        raise Exception("Could not find token-default permissions")
-
-    if not GroupPermissions.query.filter_by(gid=default.gid, pmid=token_default.pmid).first():
-        default_token_default = GroupPermissions(gid=default.gid, pmid=token_default.pmid)
-        sql_db.session.add(default_token_default)
+            if not GroupPermissions.query.filter_by(gid=group.gid, pmid=perm.pmid).first():
+                sql_db.session.add(GroupPermissions(gid=group.gid, pmid=perm.pmid))
 
 
 def seed_database():

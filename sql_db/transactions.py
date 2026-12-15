@@ -137,6 +137,8 @@ def get_user_permissions(uid, epid):
         Permissions.epid == epid
     ).scalar()
 
+    found_mask = int(found_mask or 0)
+
     cache.set(cache_key, found_mask, timeout=15)
 
     return found_mask

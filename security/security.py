@@ -59,11 +59,10 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
     if not input_token:
         return False
 
-    input_token_hash = hashlib.sha256(input_token.encode()).hexdigest()
-
-    api_token_data = get_api_token_data(input_token_hash)
+    api_token_data = get_api_token_data(input_token)
 
     if not api_token_data: # no matching token data found
+        print('A')
         log_security_event(
             event="authentication_failed",
             endpoint_name=endpoint_name,
@@ -73,6 +72,7 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
         return False
 
     if api_token_data["revoked_at"] is not None: # found token is revoked
+        print('B')
         log_security_event(
             event="authentication_failed",
             endpoint_name=endpoint_name,
@@ -81,7 +81,8 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
         )
         return False
 
-    if api_token_data["expires_at"] <= datetime.now(timezone.utc): # found token is expired
+    if api_token_data["expires_at"].replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc): # found token is expired
+        print('C')
         log_security_event(
             event="authentication_failed",
             endpoint_name=endpoint_name,

@@ -65,7 +65,7 @@ MEET_RESP = 'Spots'
 HEALTH_EP = '/health'
 HEALTH_RESP = 'status'
 REGISTER_EP = '/register'
-TOKEN_EP = '/auth/token'
+TOKEN_EP = '/token'
 READY_EP = '/ready'
 DATABASE_TIMEOUT_SECONDS = 5
 DATABASE_UNAVAILABLE = 'Database is temporarily unavailable. Please try again.'
@@ -345,11 +345,8 @@ class Token(Resource):
 
         username = data.get("username")
         password = data.get("password")
-        try:
-            name = data.get("name")
-        except:
-            name = "generic_token"
-
+        name = data.get("name", "generic_token")
+        
         if not username or not password:
             raise wz.BadRequest('Username and password required.')
 
@@ -367,7 +364,7 @@ class Token(Resource):
             raise wz.Unauthorized('Invalid credentials.')
 
         # auth good, make token
-        new_token_data = create_new_api_token(user.uuid, name)
+        new_token_data = create_new_api_token(user.uid, name)
 
         if not new_token_data:
             return {'message': 'Failed to create token.'}, HTTPStatus.INTERNAL_SERVER_ERROR
