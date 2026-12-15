@@ -2,6 +2,7 @@ from http.client import (
     BAD_REQUEST,
     OK,
     SERVICE_UNAVAILABLE,
+    FORBIDDEN,
 )
 
 from unittest.mock import patch
@@ -12,6 +13,20 @@ import server.endpoints as ep
 
 TEST_CLIENT = ep.app.test_client()
 
+
+@pytest.fixture(autouse=True)
+def allow_reads():
+    # Auth is not what these tests cover; bypass it, and turn off rate
+    # limiting so ~30 requests to one route don't trip "30 per minute".
+    ep.limiter.enabled = False
+    with patch('server.endpoints.can_read', return_value=True):
+        yield
+
+@pytest.mark.parametrize('url', ['/places', '/meet'])
+@patch('server.endpoints.can_read', return_value=False)
+def test_read_requires_authorization(mock_can_read, url):
+    resp = TEST_CLIENT.get(url)
+    assert resp.status_code == FORBIDDEN
 
 def test_hello():
     resp = TEST_CLIENT.get(ep.HELLO_EP)
