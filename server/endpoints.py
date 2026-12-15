@@ -3,7 +3,7 @@ This is the file containing all of the endpoints for our flask app.
 The endpoint called `endpoints` will return all available endpoints.
 """
 # import os # used to get environment variables
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from argon2.exceptions import VerificationError
 from flask_limiter import Limiter
@@ -17,8 +17,15 @@ from flask_restx import Resource, Api, fields  # Namespace
 from flask_cors import CORS
 import pymongo as pm
 
-from sql_db import init_db, sql_db, ph
-from sql_db.transactions import *
+from sql_db import init_db, ph
+from sql_db.transactions import (
+    get_user,
+    create_new_user,
+    create_new_api_token,
+    get_api_token_data,
+    get_user_api_tokens,
+    set_api_token_revoked_at,
+)
 
 from server.extensions import cache
 
@@ -68,7 +75,9 @@ REGISTER_EP = '/register'
 TOKEN_EP = '/token'
 READY_EP = '/ready'
 DATABASE_TIMEOUT_SECONDS = 5
-DATABASE_UNAVAILABLE = 'Database is temporarily unavailable. Please try again.'
+DATABASE_UNAVAILABLE = (
+    'Database is temporarily unavailable. Please try again.'
+)
 
 USERNAME_PASSWORD_MODEL = api.model('UserRegistration', {
     'username': fields.String(
@@ -82,6 +91,7 @@ USERNAME_PASSWORD_MODEL = api.model('UserRegistration', {
         max_length=128
     )
 })
+
 
 def flag(value):
     """
@@ -98,6 +108,15 @@ def flag(value):
     raise ValueError(f'not a true/false value: {value}')
 
 
+def can_read(resource):
+    """
+    Check whether the caller's Authorization header lets them read
+    the given resource.
+    """
+    auth = request.headers.get('Authorization', '')
+    return sec.is_permitted(resource, sec.READ, auth)
+
+
 @contextmanager
 def database_request():
     """Share one database time budget across all queries in a request."""
@@ -105,23 +124,24 @@ def database_request():
         with pm.timeout(DATABASE_TIMEOUT_SECONDS):
             yield
     except pm.errors.PyMongoError as err:
-        if not (isinstance(err, pm.errors.ConnectionFailure) or err.timeout):
+        if not (isinstance(err, pm.errors.ConnectionFailure)
+                or err.timeout):
             raise
         app.logger.exception('Database request unavailable')
         raise wz.ServiceUnavailable(DATABASE_UNAVAILABLE) from None
 
-# already have a health endpoint, this is redundant - Will
-# @api.route(HELLO_EP)
-# class HelloWorld(Resource):
-#     """
-#     The purpose of the HelloWorld class is to have a simple test to see if the
-#     app is working at all.
-#     """
-#     def get(self):
-#         """
-#         A trivial endpoint to see if the server is running.
-#         """
-#         return {HELLO_RESP: 'world'}
+
+@api.route(HELLO_EP)
+class HelloWorld(Resource):
+    """
+    The purpose of the HelloWorld class is to have a simple test to see if the
+    app is working at all.
+    """
+    def get(self):
+        """
+        A trivial endpoint to see if the server is running.
+        """
+        return {HELLO_RESP: 'world'}
 
 
 @api.route(ENDPOINT_EP)
@@ -134,31 +154,30 @@ class Endpoints(Resource):
         """
         The `get()` method will return a sorted list of available endpoints.
         """
-
-        if not sec.is_permitted(sec.ENDPOINTS, sec.READ, request.headers.get('Authorization', '')):
+        if not can_read(sec.ENDPOINTS):
             raise wz.Forbidden('Not authorized')
-        
-        endpoints = sorted(rule.rule for rule in api.app.url_map.iter_rules())
+
+        endpoints = sorted(
+            rule.rule for rule in api.app.url_map.iter_rules()
+        )
         return {"Available endpoints": endpoints}
 
 
-# This looks like it's unused - Will
-# @api.route(STATES_EP)
-# class States(Resource):
-#     """
-#     The get method will return a list of all states in the database.
-#     """
-#     @api.response(HTTPStatus.OK.value, 'Success')
-#     @api.response(HTTPStatus.SERVICE_UNAVAILABLE.value, 'Service Unavailable')
-#     def get(self):
-#         """
-#         The get method will return a list of all states in the database.
-#         """
-        
-#         states = sqry.get_states()
-#         if states is None:
-#             raise wz.ServiceUnavailable('Database may be down.')
-#         return {STATES_RESP: states}
+@api.route(STATES_EP)
+class States(Resource):
+    """
+    The get method will return a list of all states in the database.
+    """
+    @api.response(HTTPStatus.OK.value, 'Success')
+    @api.response(HTTPStatus.SERVICE_UNAVAILABLE.value, 'Service Unavailable')
+    def get(self):
+        """
+        The get method will return a list of all states in the database.
+        """
+        states = sqry.get_states()
+        if states is None:
+            raise wz.ServiceUnavailable('Database may be down.')
+        return {STATES_RESP: states}
 
 
 @api.route(PLACES_EP)
@@ -181,9 +200,8 @@ class Places(Resource):
         """
         Return NYC places, like /places?category=leisure&type=park.
         """
-
         # check if user is authorized to read places
-        if not sec.is_permitted(sec.PLACES, sec.READ, request.headers.get('Authorization', '')):
+        if not can_read(sec.PLACES):
             raise wz.Forbidden('Not authorized')
 
         category = request.args.get('category')
@@ -239,7 +257,7 @@ class Meet(Resource):
         /meet?lat1=40.73&lon1=-73.99&lat2=40.68&lon2=-73.97&type=cafe.
         """
         # check if user is authorized to read meet
-        if not sec.is_permitted(sec.MEET, sec.READ, request.headers.get('Authorization', '')):
+        if not can_read(sec.MEET):
             raise wz.Forbidden('Not authorized')
 
         try:
@@ -294,6 +312,7 @@ class Health(Resource):
         """
         return {HEALTH_RESP: 'ok'}
 
+
 # user management endpoints
 @api.route(REGISTER_EP)
 class Register(Resource):
@@ -304,7 +323,8 @@ class Register(Resource):
     @api.response(HTTPStatus.CREATED.value, 'User created')
     @api.response(HTTPStatus.BAD_REQUEST.value, 'Invalid request')
     @api.response(HTTPStatus.CONFLICT.value, 'Username already exists')
-    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value, 'User creation failed')
+    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value,
+                  'User creation failed')
     @limiter.limit("3 per hour")
     def post(self):
         data = request.get_json()
@@ -322,11 +342,15 @@ class Register(Resource):
         new_user = create_new_user(username, password_hash)
 
         if not new_user:
-            return {'message': 'Failed to create user.'}, HTTPStatus.INTERNAL_SERVER_ERROR
+            return (
+                {'message': 'Failed to create user.'},
+                HTTPStatus.INTERNAL_SERVER_ERROR
+            )
 
         return {
             'message': 'User created successfully.'
         }, HTTPStatus.CREATED
+
 
 # authentication endpoints
 @api.route(TOKEN_EP)
@@ -337,7 +361,8 @@ class Token(Resource):
     @api.response(HTTPStatus.CREATED.value, 'Token created')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid credentials')
     @api.response(HTTPStatus.BAD_REQUEST.value, 'Invalid request')
-    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value, 'Token creation failed')
+    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value,
+                  'Token creation failed')
     @limiter.limit("5 per minute; 20 per hour")
     def post(self):
         # authenticate a user and create an api token
@@ -346,15 +371,17 @@ class Token(Resource):
         username = data.get("username")
         password = data.get("password")
         name = data.get("name", "generic_token")
-        
+
         if not username or not password:
             raise wz.BadRequest('Username and password required.')
 
-        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 64:
+        if (not isinstance(name, str)
+                or not name.strip()
+                or len(name.strip()) > 64):
             raise wz.BadRequest('Token name must be 1–64 characters.')
 
         user = get_user(username)
-        
+
         if not user:
             raise wz.Unauthorized('Invalid credentials.')
 
@@ -367,7 +394,10 @@ class Token(Resource):
         new_token_data = create_new_api_token(user.uid, name)
 
         if not new_token_data:
-            return {'message': 'Failed to create token.'}, HTTPStatus.INTERNAL_SERVER_ERROR
+            return (
+                {'message': 'Failed to create token.'},
+                HTTPStatus.INTERNAL_SERVER_ERROR
+            )
 
         # return vals
         return {
@@ -447,11 +477,12 @@ class Token(Resource):
                 )
             })
 
-        return {'tokens': token_list}, HTTPStatus.OK        
+        return {'tokens': token_list}, HTTPStatus.OK
 
     @api.response(HTTPStatus.OK.value, 'Token status')
     @api.response(HTTPStatus.UNAUTHORIZED.value, 'Invalid token')
-    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value, 'Token revocation failed')
+    @api.response(HTTPStatus.INTERNAL_SERVER_ERROR.value,
+                  'Token revocation failed')
     @limiter.limit("5 per minute; 20 per hour")
     def delete(self):
         stripped_token = self.strip_token_from_header()
@@ -466,12 +497,16 @@ class Token(Resource):
         revoked_time = set_api_token_revoked_at(stripped_token)
 
         if not revoked_time:
-            return {'message': 'Failed to revoke token.'}, HTTPStatus.INTERNAL_SERVER_ERROR
+            return (
+                {'message': 'Failed to revoke token.'},
+                HTTPStatus.INTERNAL_SERVER_ERROR
+            )
 
         return {
             'message': 'Token revoked successfully.',
             'revoked_at': revoked_time.isoformat()
         }, HTTPStatus.OK
+
 
 @api.route(READY_EP)
 class Ready(Resource):
