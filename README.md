@@ -1,29 +1,189 @@
 # cfaang
 
-A Flask REST API server.
+A Flask REST API server to find places for 2 people to meet.
 
 ## Setup
 
 1. Clone the repo and go into it:
+   ```sh
    git clone https://github.com/ninadwastaken/cfaang.git
    cd cfaang
+   ```
 
 2. Create and activate a virtual environment:
+   ```sh
    python3 -m venv venv
    source venv/bin/activate
+   ```
 
 3. Install dependencies:
+   ```sh
    make dev_env
+   ```
 
 4. Set your PYTHONPATH:
+   ```sh
    export PYTHONPATH=$(pwd)
+   ```
 
 ## Running the server
 
-./local.sh
+```sh
+   docker compose up -d
+```
 
-Then go to http://127.0.0.1:8000/hello. You should see {"hello": "world"}.
-The Swagger docs for all endpoints are at http://127.0.0.1:8000/.
+This will create containers for the Flask API, MongoDB, and MariaDB. Open http://localhost:8000/hello. You should see `{"hello": "world"}`. The Swagger docs for all endpoints are at http://localhost:8000/.
+
+# Loading data into MongoDB
+
+The places importer and database helpers use `nyc_map` by default. Set the
+`MONGO_DB` environment variable in the Python process to select another database.
+For Docker, add `MONGO_DB` to the API service's environment if you need an override.
+Changing this setting selects a database; it does not move existing records.
+Helpers connect automatically and still accept an explicit `db=` override.
+
+With Docker running, load data into the MongoDB:
+
+```sh
+make local_db
+```
+
+View MongoDB Logs: 
+
+```sh
+docker compose logs --tail=50 -f mongo
+```
+
+Open MongoDB shell for querying:
+```sh
+docker compose exec mongo mongosh
+```
+
+# Loading data into MariaDB
+
+The application uses SQLAlchemy and Flask-Migrate to populate data in the MariaDB container. Set the `MARIADB_URL` environment variable in the Python process to select your database. For Docker, add `MARIADB_URL` to the API service's environment if you need an override. Changing this setting selects a database; it does not move existing records.
+
+With Docker running, seed the MariaDB from the Flask API:
+
+```sh
+docker compose exec api sh -c "flask --app server.endpoints db init && flask --app server.endpoints db migrate -m 'initial tables' && flask --app server.endpoints db upgrade && flask --app server.endpoints seed"
+```
+
+Open MariaDB shell for querying:
+```sh
+docker compose exec mariadb mariadb -u admin -p
+```
+
+The default testiting credentials are admin:admin.
+
+## Authentication
+ 
+Some endpoints require an API token. To get one, register a user, then
+exchange the username and password for a token.
+ 
+| Endpoint | Auth required |
+|----------|---------------|
+| `/hello`, `/health`, `/ready`, `/states` | No |
+| `/register`, `/token` (POST) | No (username and password in the body) |
+| `/token` (GET, DELETE) | Bearer token |
+| `/endpoints`, `/places`, `/meet` | Bearer token |
+ 
+### Register a user
+ 
+`POST /register` with a JSON body:
+ 
+- `username`: 3–64 characters.
+- `password`: 12–128 characters.
+ 
+```sh
+curl -X POST http://127.0.0.1:8000/register \
+  -H 'Content-Type: application/json' \
+  -d '{"username": "alice", "password": "a-long-secret-passphrase"}'
+```
+ 
+| Status | Meaning |
+|--------|---------|
+| 201 | User created |
+| 400 | Invalid request (for example, a username or password that is too short) |
+| 409 | Username already exists |
+| 500 | User creation failed |
+ 
+Registration is limited to 3 requests per hour per IP address.
+ 
+### Get a token
+ 
+`POST /token` with `username` and `password`. You can also pass an optional
+`name` (1–64 characters, default `generic_token`) to label the token.
+ 
+```sh
+curl -X POST http://127.0.0.1:8000/token \
+  -H 'Content-Type: application/json' \
+  -d '{"username": "alice", "password": "a-long-secret-passphrase", "name": "laptop"}'
+```
+ 
+A successful response (201) looks like this:
+ 
+```json
+{
+  "access_token": "<token>",
+  "token_type": "Bearer",
+  "expires_at": "2026-12-22T12:00:00Z"
+}
+```
+ 
+Save the token now. Use the `access_token` value in the `Authorization`
+header of later requests. Invalid credentials return 401. Token creation is
+limited to 5 requests per minute and 20 per hour.
+ 
+### Use a token
+ 
+Send the token as a Bearer token:
+ 
+```sh
+export TOKEN=<your access_token>
+ 
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/endpoints
+```
+ 
+A missing or unauthorized token on `/endpoints`, `/places`, or `/meet`
+returns 403.
+ 
+### List and revoke tokens
+ 
+`GET /token` returns every token that belongs to the authenticated user,
+with its name, status (`active`, `expired`, or `revoked`), and timestamps.
+ 
+```sh
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/token
+```
+ 
+`DELETE /token` revokes the token used to make the request. Revoking a token
+that is already revoked succeeds and returns "Token already revoked."
+ 
+```sh
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/token
+```
+
+
+### Verify local setup
+
+After starting the API and importing places, run:
+
+```sh
+make check_setup
+# Override the API location if needed:
+make check_setup API_URL=http://127.0.0.1:8000
+```
+
+Requires Python 3 only. This read-only command checks `/health`, `/ready`, and
+an NYC café search through `/meet`, in that order. Each HTTP request has a
+10-second timeout. It prints a PASS for each successful check and stops at the
+first failure with troubleshooting guidance and a nonzero exit status.
+An empty sample search suggests checking the import; it does not prove the
+whole database is empty. A successful check confirms this sample works, not
+that every category or the mobile app is configured correctly.
+
+Note, if the `/meet` check returns a 403, you will need to create a new authorization token at `POST /token` and pass it as a header `Authorization: Bearer <token>`
 
 ## Mobile app connection
 
@@ -50,23 +210,7 @@ connectivity only, not whether places have been imported or indexes are ready.
 The Docker setup publishes the API on loopback only; use `local.sh` as above
 for physical-phone development. Use an HTTPS API URL for deployed builds.
 
-### Verify local setup
 
-After starting the API and importing places, run:
-
-```sh
-make check_setup
-# Override the API location if needed:
-make check_setup API_URL=http://127.0.0.1:8000
-```
-
-Requires Python 3 only. This read-only command checks `/health`, `/ready`, and
-an NYC café search through `/meet`, in that order. Each HTTP request has a
-10-second timeout. It prints a PASS for each successful check and stops at the
-first failure with troubleshooting guidance and a nonzero exit status.
-An empty sample search suggests checking the import; it does not prove the
-whole database is empty. A successful check confirms this sample works, not
-that every category or the mobile app is configured correctly.
 
 ### Live meeting recommendations
 
@@ -158,33 +302,4 @@ To build production, type `make prod`.
 To create the env for a new developer, run `make dev_env`.
 
 
-# Docker Development
 
-The places importer and database helpers use `nyc_map` by default. Set the
-`MONGO_DB` environment variable in the Python process to select another database.
-For Docker, add `MONGO_DB` to the API service's environment if you need an override.
-Changing this setting selects a database; it does not move existing records.
-Helpers connect automatically and still accept an explicit `db=` override.
-
-With Docker running, build and start the API and MongoDB:
-
-```sh
-make local_build
-```
-
-then to load data into MongoDB run: 
-
-```sh
-make local_db
-```
-
-View MongoDB Logs: 
-
-```sh
-docker compose logs --tail=50 -f mongo
-```
-
-Open MongoDB shell for querying:
-```sh
-docker compose exec mongo mongosh
-```
