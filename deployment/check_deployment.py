@@ -18,6 +18,7 @@ if not Path(wsgi).is_file():
     raise SystemExit('WSGI file not found; set PA_WSGI.')
 application = runpy.run_path(wsgi)['application']
 from sql_db import sql_db, ph  # noqa: E402
+from sql_db.transactions import is_username_disabled  # noqa: E402
 from argon2.exceptions import VerificationError  # noqa: E402
 from data.db_connect import get_db  # noqa: E402
 
@@ -26,7 +27,7 @@ with application.app_context():
     # Connectivity alone does not confirm permission setup.
     from sql_db.models import Groups, Users  # noqa: E402
     dev = Users.query.filter_by(username='dev').first()
-    if dev:
+    if dev and not is_username_disabled(dev.username):
         try:
             insecure = ph.verify(dev.password, 'dev')
         except VerificationError:

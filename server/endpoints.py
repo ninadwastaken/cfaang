@@ -20,6 +20,7 @@ import pymongo as pm
 from sql_db import init_db, ph
 from sql_db.transactions import (
     get_user,
+    is_username_disabled,
     create_new_user,
     create_new_api_token,
     get_api_token_data,
@@ -331,6 +332,9 @@ class Register(Resource):
 
         username = data['username']
         password = data['password']
+
+        if is_username_disabled(username):
+            raise wz.BadRequest('This username is unavailable.')
 
         existing_user = get_user(username)
 

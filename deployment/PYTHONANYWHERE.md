@@ -20,6 +20,11 @@ from deployment.environment import load_environment
 load_environment()
 ```
 
+Deployment settings disable username `dev` by default through
+`DISABLED_USERNAMES=dev`. Both new logins and existing cached tokens for that
+account are denied, without deleting shared SQL records. Only override this
+setting after removing development credentials.
+
 Keep the existing MongoDB environment configuration in the WSGI file. Never
 print the URI, passwords, or deployment keys. SQL connections use pre-ping and a
 280-second recycle interval for PythonAnywhere's idle connection timeout.

@@ -17,6 +17,7 @@ def load_environment():
             raise RuntimeError(
                 'Private environment file must contain string settings.')
         os.environ.update(settings)
+    os.environ.setdefault('DISABLED_USERNAMES', 'dev')
     if not os.environ.get('MARIADB_URL'):
         raise RuntimeError(
             'Configure MARIADB_URL before deploying the security API.')
