@@ -92,7 +92,7 @@ exchange the username and password for a token.
  
 `POST /register` with a JSON body:
  
-- `username`: 3–64 characters.
+- `username`: 3–32 characters.
 - `password`: 12–128 characters.
  
 ```sh
@@ -146,7 +146,7 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/endpoints
 ```
  
 A missing or unauthorized token on `/endpoints`, `/places`, or `/meet`
-returns 403. Note, default users (i.e., your user once registered) do not have administrative permissions to view `/endpoints`. To do so, request a token from the test admin user dev:dev. We do realize the Swagger exposure defeats the purpose of authorization `/endpoints`, but it is a good test of our RBAC.
+returns 403. Note, default users (i.e., your user once registered) do not have administrative permissions to view `/endpoints`. Administrative access must be assigned explicitly; database seeding does not create a default administrator. We do realize the Swagger exposure defeats the purpose of authorization `/endpoints`, but it is a good test of our RBAC.
  
 ### List and revoke tokens
  
@@ -303,3 +303,13 @@ To create the env for a new developer, run `make dev_env`.
 
 
 
+
+
+### PythonAnywhere authentication deployment
+
+See [deployment/PYTHONANYWHERE.md](deployment/PYTHONANYWHERE.md) for private SQL
+configuration, first-time permission setup, and optional GitHub deployment.
+The mobile app now requires sign-in and attaches the user's bearer token to
+meeting searches. Registration is available from the sign-in screen. Tokens and
+passwords are not persisted; closing/reloading the app requires signing in again.
+Saved places remain on the device and are shared across sign-ins on that device.
