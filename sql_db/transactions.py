@@ -1,6 +1,7 @@
 from functools import wraps
 from sqlalchemy import text
 
+import os
 import hashlib
 import secrets
 
@@ -26,6 +27,27 @@ def requires_db(fn):
 
     return wrapper
 
+def is_reachable():
+    try:
+        sql_db.session.execute(text("SELECT 1"))
+    except Exception as e:
+        sql_db.session.rollback()
+        print(f"MariaDB could not be reached: {e}")
+        raise
+
+def is_username_disabled(username):
+    disabled = {name.strip() for name in os.environ.get(
+        'DISABLED_USERNAMES', '').split(',') if name.strip()}
+    return isinstance(username, str) and username in disabled
+
+
+def _user_is_disabled(uid):
+    if not os.environ.get('DISABLED_USERNAMES', '').strip():
+        return False
+    user = Users.query.filter_by(uid=uid).first()
+    return user is None or is_username_disabled(user.username)
+
+
 # generic getters
 def get_user_api_tokens(input_uid):
     return ApiTokens.query.filter_by(uid=input_uid).all()
@@ -41,11 +63,11 @@ def get_api_token_data(input_token):
     cached_token_data = cache.get(cache_key)
 
     if cached_token_data is not None:
-        return cached_token_data
+        return None if _user_is_disabled(cached_token_data["uid"]) else cached_token_data
 
     found_api_token = ApiTokens.query.filter_by(token_hash=input_token_hash).first()
 
-    if not found_api_token:
+    if not found_api_token or _user_is_disabled(found_api_token.uid):
         return None
 
     token_data = {
@@ -60,6 +82,8 @@ def get_api_token_data(input_token):
     return token_data
 
 def get_user(username):
+    if is_username_disabled(username):
+        return None
     found_user = Users.query.filter_by(username=username).first()
     if not found_user:
         return None

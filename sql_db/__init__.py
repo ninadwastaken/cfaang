@@ -13,6 +13,8 @@ def init_db(app):
 
     app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["MARIADB_URL"]
 
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
+
     sql_db.init_app(app)
     migrate.init_app(app, sql_db)
 

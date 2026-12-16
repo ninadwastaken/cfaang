@@ -17,7 +17,7 @@ github: FORCE
 all_tests: FORCE
 	python3 -m unittest discover -s scripts/tests
 	cd $(API_DIR); make tests
-	pytest $(PYTESTFLAGS) places/tests data/tests
+	pytest $(PYTESTFLAGS) places/tests data/tests security/tests sql_db/tests deployment/tests
 	# cd $(DB_DIR); make tests
 
 dev_env: FORCE

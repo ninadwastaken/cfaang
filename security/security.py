@@ -1,8 +1,6 @@
 # Note, this is mainly for authorization, authentication is still a work in progress!
-from sql_db import sql_db
 from sql_db.transactions import *
 
-import hashlib
 from datetime import datetime, timezone
 
 import logging
@@ -30,7 +28,7 @@ ENDPOINTS = 'endpoints'
 logger = logging.getLogger("security")
 logger.setLevel(logging.INFO)
 
-handler = logging.FileHandler("security.log")
+handler = logging.StreamHandler()
 handler.setFormatter(
     logging.Formatter(
         "%(asctime)s - %(levelname)s - %(message)s"
@@ -62,7 +60,6 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
     api_token_data = get_api_token_data(input_token)
 
     if not api_token_data: # no matching token data found
-        print('A')
         log_security_event(
             event="authentication_failed",
             endpoint_name=endpoint_name,
@@ -72,7 +69,6 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
         return False
 
     if api_token_data["revoked_at"] is not None: # found token is revoked
-        print('B')
         log_security_event(
             event="authentication_failed",
             endpoint_name=endpoint_name,
@@ -82,7 +78,6 @@ def is_permitted(endpoint_name: str, action: str, auth_header: str) -> bool:
         return False
 
     if api_token_data["expires_at"].replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc): # found token is expired
-        print('C')
         log_security_event(
             event="authentication_failed",
             endpoint_name=endpoint_name,

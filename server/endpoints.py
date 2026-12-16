@@ -20,11 +20,13 @@ import pymongo as pm
 from sql_db import init_db, ph
 from sql_db.transactions import (
     get_user,
+    is_username_disabled,
     create_new_user,
     create_new_api_token,
     get_api_token_data,
     get_user_api_tokens,
     set_api_token_revoked_at,
+    is_reachable,
 )
 
 from server.extensions import cache
@@ -101,6 +103,7 @@ HEALTH_RESP = 'status'
 REGISTER_EP = '/register'
 TOKEN_EP = '/token'
 READY_EP = '/ready'
+MARIA_HEALTH_EP = '/maria-health'
 DATABASE_TIMEOUT_SECONDS = 5
 DATABASE_UNAVAILABLE = (
     'Database is temporarily unavailable. Please try again.'
@@ -545,6 +548,32 @@ class Health(Resource):
         """
         return {HEALTH_RESP: 'ok'}
 
+@api.route(MARIA_HEALTH_EP)
+class MariaHealth(Resource):
+    """Check MariaDB connectivity"""
+
+    @api.doc(description=(
+        'Checks SQL database connectivity by executing SELECT 1. '
+        'Returns {"status": "ok"} if the database is reachable, '
+        'or 503 if the database is unavailable. '
+        'No parameters, request body, or authentication required.'
+    ))
+    @api.response(HTTPStatus.OK.value, 'SQL database reachable')
+    @api.response(
+        HTTPStatus.SERVICE_UNAVAILABLE.value,
+        'SQL database unavailable'
+    )
+    def get(self):
+        """Execute a simple query to verify SQL connectivity."""
+        try:
+            is_reachable()
+        except Exception:
+            app.logger.exception('SQL database health check failed')
+            raise wz.ServiceUnavailable(
+                'SQL database is temporarily unavailable.'
+            )
+
+        return {'status': 'ok'}, HTTPStatus.OK
 
 # user management endpoints
 @api.route(REGISTER_EP)
@@ -578,6 +607,9 @@ class Register(Resource):
 
         username = data['username']
         password = data['password']
+
+        if is_username_disabled(username):
+            raise wz.BadRequest('This username is unavailable.')
 
         existing_user = get_user(username)
 

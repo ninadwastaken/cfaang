@@ -98,3 +98,11 @@ def test_get_db_uses_same_database_as_helpers(mongo, monkeypatch):
     database['places'].insert_one.assert_called_once_with({'osm_id': 1})
     mongo.return_value.__getitem__.assert_called_with('test_places')
     mongo.assert_called_once()
+
+
+def test_cloud_connection_uses_custom_atlas_uri(mongo, monkeypatch):
+    monkeypatch.setenv('CLOUD_MONGO', '1')
+    monkeypatch.setenv('MONGO_URI', 'mongodb+srv://custom.example.test/')
+    monkeypatch.delenv('MONGO_PASSWD', raising=False)
+    dbc.connect_db()
+    mongo.assert_called_once_with('mongodb+srv://custom.example.test/')
