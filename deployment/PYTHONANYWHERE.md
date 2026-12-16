@@ -25,13 +25,14 @@ Deployment settings disable username `dev` by default through
 account are denied, without deleting shared SQL records. Only override this
 setting after removing development credentials.
 
-Keep the existing MongoDB environment configuration in the WSGI file. Never
+Keep the existing MongoDB environment configuration in the private JSON file. Never
 print the URI, passwords, or deployment keys. SQL connections use pre-ping and a
 280-second recycle interval for PythonAnywhere's idle connection timeout.
 
 ## First deployment
 
-1. Install `requirements.txt` in the `meetme` Python 3.13 virtualenv.
+1. Install `requirements.txt` in the `meetme-security` Python 3.13 virtualenv,
+   and select that virtualenv in the PythonAnywhere Web configuration.
 2. Configure private SQL settings and WSGI as above.
 3. Run `python deployment/bootstrap_sql.py` explicitly on the deployment host.
    This creates missing tables and default/admin permission groups, but **no

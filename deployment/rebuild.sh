@@ -21,7 +21,7 @@ rollback() {
 }
 trap rollback EXIT
 git checkout --detach "$commit"
-python_bin="${PA_PYTHON:-$HOME/.virtualenvs/meetme/bin/python}"
+python_bin="${PA_PYTHON:-$HOME/.virtualenvs/meetme-security/bin/python}"
 "$python_bin" -m pip install -r requirements.txt
 # No schema creation, account creation, seeding, or data import on routine deploys.
 "$python_bin" deployment/check_deployment.py
