@@ -1,7 +1,9 @@
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
 
+import places.hours as hours
 import places.meet as meet
 
 WSP = (40.7308, -73.9973)       # Washington Square Park
@@ -427,3 +429,42 @@ def test_find_spots_close_enough_for_max_walk():
     with patch('places.query.get_places_near', return_value=[]) as near:
         meet.find_spots(WSP, BARCLAYS, max_walk=60)
     near.assert_called()
+
+
+OPEN_CHECK = datetime(2026, 12, 7, 9, 0, tzinfo=hours.NYC_TZ)  # Mon 9 AM
+
+
+def hours_places():
+    return [
+        fake_place('Open Cafe', 40.7067, -73.9863,
+                   opening_hours='Mo-Fr 08:00-18:00'),
+        fake_place('Closed Cafe', 40.7068, -73.9863,
+                   opening_hours='Sa-Su 08:00-18:00'),
+        fake_place('No Hours Cafe', 40.7069, -73.9863),
+    ]
+
+
+def test_find_spots_marks_open_now():
+    with patch('places.query.get_places_near', return_value=hours_places()):
+        spots = meet.find_spots(WSP, BARCLAYS, when=OPEN_CHECK)['spots']
+    status = {s['name']: s['open_now'] for s in spots}
+    assert status == {'Open Cafe': True, 'Closed Cafe': False,
+                      'No Hours Cafe': None}
+
+
+def test_find_spots_open_now_drops_closed():
+    with patch('places.query.get_places_near', return_value=hours_places()):
+        spots = meet.find_spots(WSP, BARCLAYS, open_now=True,
+                                when=OPEN_CHECK)['spots']
+    assert {s['name'] for s in spots} == {'Open Cafe', 'No Hours Cafe'}
+
+
+def test_find_spots_open_now_widens_past_closed_spots():
+    # Five spots nearby, but all closed, so the search should keep going.
+    closed = [fake_place(f'Closed {n}', 40.7067, -73.9863 + n * 0.001,
+                         opening_hours='Sa-Su 08:00-18:00')
+              for n in range(5)]
+    with patch('places.query.get_places_near', return_value=closed) as near:
+        meet.find_spots(WSP, BARCLAYS, radius=1000, open_now=True,
+                        when=OPEN_CHECK)
+    assert near.call_args.kwargs['radius'] == 10000

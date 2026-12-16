@@ -7,7 +7,7 @@ import { decodeSearch, encodeSearch, SearchDraft } from '../utils/savedSearch';
 import { colors, ui } from '../components/ui';
 
 const KEY = '@meet-me/last-search-v1';
-const defaults: SearchDraft = { person1: landmarks[0], person2: landmarks[1], category: 'Cafés', sort: 'fair', maxWalk: null };
+const defaults: SearchDraft = { person1: landmarks[0], person2: landmarks[1], category: 'Cafés', sort: 'fair', maxWalk: null, openNow: false };
 const SearchContext = createContext<{
   draft: SearchDraft; setDraft: Dispatch<SetStateAction<SearchDraft>>; storageError: string; reset: () => void;
 } | null>(null);

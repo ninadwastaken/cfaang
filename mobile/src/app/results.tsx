@@ -8,12 +8,13 @@ import { categories, categoryPlaceNames, getMeetingSpots, MeetingResponse } from
 import { colors, ui } from '../components/ui';
 import { parseLocation } from '../utils/startingLocation';
 import { findLandmark } from '../data/landmarks';
-import { placeDetails, walkingEstimate } from '../utils/placeDetails';
+import { openStatus, placeDetails, walkingEstimate } from '../utils/placeDetails';
 import MeetingMap from '../components/MeetingMap';
 import DirectionsButton from '../components/DirectionsButton';
 import { useSearch } from '../state/SearchProvider';
 import SharePlaceButton from '../components/SharePlaceButton';
 import WalkingLimitSelector from '../components/WalkingLimitSelector';
+import OpenNowToggle from '../components/OpenNowToggle';
 import SavePlaceButton from '../components/SavePlaceButton';
 import PlaceDetails from '../components/PlaceDetails';
 
@@ -33,8 +34,9 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
   const { draft, setDraft } = useSearch();
   const sort = draft.sort;
   const maxWalk = draft.maxWalk ?? null;
+  const openNow = draft.openNow ?? false;
   const radius = 5000;
-  const cacheKey = JSON.stringify([person1, person2, category, sort, maxWalk, radius]);
+  const cacheKey = JSON.stringify([person1, person2, category, sort, maxWalk, openNow, radius]);
   const [attempt, setAttempt] = useState(0);
   const [searchState, setState] = useState<SearchState>({ status: 'loading' });
   const valid = !!person1 && !!person2 && !!category;
@@ -46,13 +48,13 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
     }
     const cached = attempt === 0 ? cachedMeeting(cacheKey) : undefined;
     const controller = new AbortController();
-    (cached ? Promise.resolve(cached) : getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk))
+    (cached ? Promise.resolve(cached) : getMeetingSpots(person1, person2, category, radius, controller.signal, sort, maxWalk, openNow))
       .then(data => { if (!controller.signal.aborted) { if (!cached) rememberMeeting(cacheKey, data); setState({ status: 'success', data }); } })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setState({ status: 'error', message: error instanceof Error ? error.message : 'Could not load meeting spots.' });
       });
     return () => controller.abort();
-  }, [person1, person2, category, radius, attempt, sort, maxWalk, cacheKey]);
+  }, [person1, person2, category, radius, attempt, sort, maxWalk, openNow, cacheKey]);
   function edit() {
     if (router.canGoBack()) router.back();
     else router.replace('/');
@@ -90,6 +92,11 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
         setSelected(0);
         setDraft(current => ({ ...current, maxWalk: limit }));
       }} />}
+      {valid && <OpenNowToggle value={openNow} onChange={value => {
+        setState({ status: 'loading' });
+        setSelected(0);
+        setDraft(current => ({ ...current, openNow: value }));
+      }} />}
       <View accessibilityLiveRegion="polite" style={{ gap: 20 }}>
         {state.status === 'loading' && <View style={ui.card}><ActivityIndicator color={colors.green} /><Text style={ui.body}>Finding places for both of you…</Text></View>}
         {state.status === 'error' && <View style={ui.card}>
@@ -111,13 +118,17 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
 
           {state.data.Spots.length === 0 && <View style={ui.card}>
             <Text style={ui.label}>{maxWalk === null ? 'No places found nearby' : `No places found within ${maxWalk} minutes for both people`}</Text>
-            <Text style={ui.body}>{maxWalk === null
+            <Text style={ui.body}>{openNow ? 'Open now is on, so places whose listed hours say they are closed are hidden. ' : ''}{maxWalk === null
               ? 'Try another category or choose starting points closer together. The search has already expanded automatically where possible.'
               : 'Try a longer walking limit, remove the limit, change category, or choose closer starting points. Estimates do not account for actual routes.'}</Text>
             {maxWalk !== null && <Pressable accessibilityRole="button" style={ui.button} onPress={() => {
               setState({ status: 'loading' });
               setDraft(current => ({ ...current, maxWalk: null }));
             }}><Text style={ui.buttonText}>Remove walking limit</Text></Pressable>}
+            {openNow && <Pressable accessibilityRole="button" style={ui.button} onPress={() => {
+              setState({ status: 'loading' });
+              setDraft(current => ({ ...current, openNow: false }));
+            }}><Text style={ui.buttonText}>Include places that are closed now</Text></Pressable>}
             <Pressable accessibilityRole="button" style={ui.button} onPress={edit}><Text style={ui.buttonText}>Change category or starting points</Text></Pressable>
           </View>}
           {state.data.Spots.map((spot, index) => {
@@ -127,6 +138,7 @@ function MeetingResults({ params }: { params: { from?: string; to?: string; cate
             <Text style={ui.eyebrow}>OPTION {index + 1}</Text>
             <Text style={[ui.label, { fontSize: 22 }]}>{spot.name?.trim() || `Unnamed ${category ? categoryPlaceNames[category] : 'place'}`}</Text>
             <Text style={[ui.body, { textTransform: 'capitalize' }]}>{details.category}</Text>
+            {spot.open_now !== undefined && <Text style={[ui.label, { color: spot.open_now ? colors.green : colors.muted }]}>{openStatus(spot.open_now)}</Text>}
             <PlaceDetails properties={spot.properties} />
             <Text style={ui.label}>Rough walking estimates</Text>
             <View style={{ flexDirection: 'row', gap: 24, flexWrap: 'wrap' }}>

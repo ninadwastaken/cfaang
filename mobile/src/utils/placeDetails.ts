@@ -11,3 +11,6 @@ export function placeDetails(properties: Record<string, string>) {
 export function walkingEstimate(minutes: number | undefined) {
   return minutes === undefined ? 'Estimate unavailable' : minutes === 0 ? 'Under 1 min' : `About ${minutes} min`;
 }
+export function openStatus(openNow: boolean | null) {
+  return openNow === true ? 'Open now' : openNow === false ? 'Closed now' : 'Hours not listed or unclear';
+}

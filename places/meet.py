@@ -3,6 +3,7 @@ Logic for finding a place to meet between two people.
 """
 from math import asin, cos, radians, sin, sqrt
 
+import places.hours as hours
 import places.query as pqry
 
 EARTH_RADIUS_M = 6371000
@@ -171,10 +172,13 @@ def check_point(point, who):
         raise ValueError(f'{who} is outside NYC')
 
 
-def build_spots(places, person_1, person_2, mid):
+def build_spots(places, person_1, person_2, mid, when=None):
     """
     Turn places from the db into spots with each person's distance.
+    open_now is True, False, or None if the hours aren't listed or we
+    can't read them.
     """
+    when = when or hours.now_in_nyc()
     spots = []
     for place in places:
         point = place_point(place)
@@ -191,6 +195,8 @@ def build_spots(places, person_1, person_2, mid):
         spot['gap'] = fairness_gap(spot)
         spot['walk_min_1'] = walk_minutes(spot['dist_1'])
         spot['walk_min_2'] = walk_minutes(spot['dist_2'])
+        spot['open_now'] = hours.is_open(spot['properties'].get(
+            'opening_hours'), when)
         spots.append(spot)
     return spots
 
@@ -204,6 +210,17 @@ def within_walk(spots, max_walk):
         return spots
     return [s for s in spots
             if max(s['walk_min_1'], s['walk_min_2']) <= max_walk]
+
+
+def open_spots(spots, open_now):
+    """
+    With open_now on, drop spots we know are closed. Spots with no
+    listed hours stay, since most places in OSM don't list any and
+    we'd throw out good spots. The app labels them so people can tell.
+    """
+    if not open_now:
+        return spots
+    return [s for s in spots if s['open_now'] is not False]
 
 
 def sort_spots(spots, sort):
@@ -224,7 +241,7 @@ def sort_spots(spots, sort):
 
 def find_spots(person_1, person_2, radius=pqry.DEFAULT_RADIUS_M,
                category=None, place_type=None, limit=pqry.DEFAULT_LIMIT,
-               sort='fair', max_walk=None):
+               sort='fair', max_walk=None, open_now=False, when=None):
     """
     Find places near the midpoint of two people.
     Each spot gets dist_1 and dist_2, how far each person is from it
@@ -236,6 +253,8 @@ def find_spots(person_1, person_2, radius=pqry.DEFAULT_RADIUS_M,
     sort='total' puts the spots with the least combined walking first.
     max_walk drops spots where either person walks more than that
     many minutes.
+    open_now drops spots whose listed hours say they're closed at
+    `when` (default: now in NYC).
     If there are only a few unique spots nearby, the search widens.
     With max_walk set, it never widens past what anyone could walk,
     and raises ValueError if the two people are too far apart for any
@@ -251,13 +270,16 @@ def find_spots(person_1, person_2, radius=pqry.DEFAULT_RADIUS_M,
     check_point(person_2, 'person 2')
     limit = pqry.cap_limit(limit)
     mid = midpoint(person_1, person_2)
+    # Pin the time once so every spot is checked against the same moment.
+    when = when or hours.now_in_nyc()
 
     def unique_count(places):
         # Count after dropping duplicates. Otherwise a park listed twice
         # counts as two spots and we stop widening too early.
-        # Same for spots that are too far a walk.
-        spots = build_spots(places, person_1, person_2, mid)
+        # Same for spots that are too far a walk or closed.
+        spots = build_spots(places, person_1, person_2, mid, when)
         spots = within_walk(spots, max_walk)
+        spots = open_spots(spots, open_now)
         sort_spots(spots, sort)
         return len(drop_duplicates(spots))
 
@@ -277,8 +299,9 @@ def find_spots(person_1, person_2, radius=pqry.DEFAULT_RADIUS_M,
                                           place_type, pqry.MAX_LIMIT,
                                           count=unique_count,
                                           max_radius=max_radius)
-    spots = build_spots(places, person_1, person_2, mid)
+    spots = build_spots(places, person_1, person_2, mid, when)
     spots = within_walk(spots, max_walk)
+    spots = open_spots(spots, open_now)
     sort_spots(spots, sort)
     spots = drop_duplicates(spots)[:limit]
     return {'midpoint': {'lat': mid[0], 'lon': mid[1]},

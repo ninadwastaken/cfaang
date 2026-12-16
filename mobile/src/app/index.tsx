@@ -9,6 +9,7 @@ import { categories } from '../../api';
 import LandmarkSelector from '../components/LandmarkSelector';
 import { useSearch } from '../state/SearchProvider';
 import WalkingLimitSelector from '../components/WalkingLimitSelector';
+import OpenNowToggle from '../components/OpenNowToggle';
 import LocationPicker from '../components/LocationPicker';
 import { inServiceArea } from '../utils/startingLocation';
 import { findLandmark, landmarks } from '../data/landmarks';
@@ -56,9 +57,10 @@ export default function Home() {
             </Pressable>)}
           </View>
           <WalkingLimitSelector value={draft.maxWalk ?? null} onChange={maxWalk => setDraft(current => ({ ...current, maxWalk }))} />
+          <OpenNowToggle value={draft.openNow ?? false} onChange={openNow => setDraft(current => ({ ...current, openNow }))} />
           {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
           <Pressable accessibilityRole="button" style={ui.button} onPress={search}><Text style={ui.buttonText}>Find meeting spots →</Text></Pressable>
-          <Text style={ui.body}>Starting points, category, sort, and walking limit are saved on this device.</Text>
+          <Text style={ui.body}>Starting points, category, sort, walking limit, and opening hours are saved on this device.</Text>
           {!!storageError && <Text accessibilityRole="alert" style={ui.error}>{storageError}</Text>}
           <Pressable accessibilityRole="button" style={ui.button} onPress={() => { reset(); setError(''); }}><Text style={ui.buttonText}>Reset saved search</Text></Pressable>
           <ApiStatus />
