@@ -8,7 +8,7 @@ function client(fetch, timers = {}) {
   const source = ts.transpileModule(fs.readFileSync('api.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
-  vm.runInNewContext(source, { exports, process: { env: { EXPO_PUBLIC_API_URL: 'http://localhost:8000/' } },
+  vm.runInNewContext(source + "\nsession = { token: 'test-token', username: 'test-user', expiresAt: Date.now() + 60000 };", { exports, process: { env: { EXPO_PUBLIC_API_URL: 'http://localhost:8000/' } },
     fetch, URLSearchParams, AbortController, setTimeout, clearTimeout, ...timers });
   return exports;
 }
