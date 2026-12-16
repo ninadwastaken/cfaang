@@ -1,3 +1,4 @@
+import AccountButton from '../components/AccountButton';
 import SavedPlacesLink from '../components/SavedPlacesLink';
 import { useState } from 'react';
 import { router } from 'expo-router';
@@ -30,6 +31,7 @@ export default function Home() {
     <SafeAreaView edges={['bottom', 'left', 'right']} style={ui.screen}>
 
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={ui.content}>
+          <AccountButton />
           <SavedPlacesLink />
           <Text style={ui.eyebrow}>NYC · BETTER TOGETHER</Text>
           <Text style={ui.title}>A little closer{ '\n' }to both of you.</Text>

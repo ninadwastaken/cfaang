@@ -7,3 +7,5 @@ export function cachedMeeting(key: string, now = Date.now()): MeetingResponse | 
 export function rememberMeeting(key: string, data: MeetingResponse, now = Date.now()) {
   last = { key, data, time: now };
 }
+
+export function clearMeetingCache() { last = undefined; }

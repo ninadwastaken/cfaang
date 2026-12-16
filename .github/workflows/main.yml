@@ -79,3 +79,33 @@ jobs:
 
       - name: Run mobile API tests
         run: npm test
+
+  deploy:
+    needs: [build, mobile]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.PA_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: pa_deploy
+    concurrency:
+      group: pythonanywhere-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure deployment SSH key and verified host
+        env:
+          DEPLOY_KEY: ${{ secrets.PA_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PA_SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Deploy tested master commit
+        env:
+          PA_USER: ninad1305
+          PA_COMMIT: ${{ github.sha }}
+        run: bash deployment/deploy.sh
+      - name: Verify public health and database readiness
+        run: |
+          curl --fail --retry 5 --retry-all-errors --retry-delay 5 https://ninad1305.pythonanywhere.com/health
+          curl --fail --retry 5 --retry-all-errors --retry-delay 5 https://ninad1305.pythonanywhere.com/ready

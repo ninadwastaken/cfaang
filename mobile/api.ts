@@ -32,8 +32,30 @@ export interface MeetingSpot extends Point {
 }
 export interface MeetingResponse { midpoint: Point; radius: number; Spots: MeetingSpot[]; count: number }
 
-async function request(path: string, signal?: AbortSignal): Promise<unknown> {
+export interface Session { token: string; username: string; expiresAt: number; }
+let session: Session | null = null;
+const sessionListeners = new Set<() => void>();
+export const getSession = () => session;
+export function subscribeSession(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => { sessionListeners.delete(listener); };
+}
+export function clearSession() {
+  session = null;
+  sessionListeners.forEach(listener => listener());
+}
+function setSession(value: Session) {
+  session = value;
+  sessionListeners.forEach(listener => listener());
+}
+
+async function request(path: string, signal?: AbortSignal, init: RequestInit = {}, protectedRequest = false): Promise<unknown> {
   if (!API_URL) throw new Error('EXPO_PUBLIC_API_URL is not configured.');
+  const activeSession = session;
+  if (protectedRequest && (!activeSession || activeSession.expiresAt <= Date.now())) {
+    clearSession();
+    throw new Error('Sign in to search for meeting places.');
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, { once: true });
@@ -41,8 +63,14 @@ async function request(path: string, signal?: AbortSignal): Promise<unknown> {
   let timedOut = false;
   const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 10000);
   try {
-    const response = await fetch(`${API_URL}${path}`, { signal: controller.signal });
+    const response = await fetch(`${API_URL}${path}`, { ...init, headers: {
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(protectedRequest && activeSession ? { Authorization: `Bearer ${activeSession.token}` } : {}),
+    }, signal: controller.signal });
     if (!response.ok) {
+      if (protectedRequest && (response.status === 401 || response.status === 403) && session === activeSession) {
+        clearSession();
+      }
       const body = await response.json().catch(() => null);
       throw new Error(body && typeof body.message === 'string' ? body.message : `API returned status ${response.status}.`);
     }
@@ -83,7 +111,7 @@ export async function getMeetingSpots(person1: Point, person2: Point, category: 
     lat2: String(person2.lat), lon2: String(person2.lon), ...filters[category], radius: String(radius), limit: '50', sort });
   if (maxWalk != null) query.set('max_walk', String(maxWalk));
   if (openNow) query.set('open_now', 'true');
-  const data = await request(`/meet?${query}`, signal) as MeetingResponse | null;
+  const data = await request(`/meet?${query}`, signal, {}, true) as MeetingResponse | null;
   if (!data || !Number.isFinite(data.radius) || data.radius <= 0 ||
       (maxWalk == null && data.radius < radius) || data.radius > 10000 ||
       !isPoint(data.midpoint) || !Array.isArray(data.Spots) || data.count !== data.Spots.length ||
@@ -95,4 +123,18 @@ export async function getMeetingSpots(person1: Point, person2: Point, category: 
     throw new Error('The API returned unexpected meeting results.');
   }
   return data;
+}
+
+export async function signIn(username: string, password: string): Promise<void> {
+  const data = await request('/token', undefined, { method: 'POST', body: JSON.stringify({ username: username.trim(), password, name: 'Meet Me app' }) }) as { access_token?: unknown; expires_at?: unknown; token_type?: unknown } | null;
+  const expiresAt = typeof data?.expires_at === 'string' ? Date.parse(data.expires_at) : NaN;
+  if (!data || typeof data.access_token !== 'string' || !data.access_token.trim() || data.token_type !== 'Bearer' || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error('The API returned an invalid sign-in response.');
+  setSession({ token: data.access_token, username: username.trim(), expiresAt });
+}
+export async function registerAccount(username: string, password: string): Promise<void> {
+  await request('/register', undefined, { method: 'POST', body: JSON.stringify({ username: username.trim(), password }) });
+}
+export async function signOut(): Promise<void> {
+  try { if (session) await request('/token', undefined, { method: 'DELETE' }, true); }
+  finally { clearSession(); }
 }

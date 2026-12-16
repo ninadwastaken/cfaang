@@ -1,24 +1,10 @@
-#!/bin/bash
-# This shell script deploys a new version to a server.
-
-PROJ_DIR=demo-repo4
-VENV=Fall2023
-PA_DOMAIN="Fall2023.pythonanywhere.com"
-PA_USER='Fall2023'
-echo "Project dir = $PROJ_DIR"
-echo "PA domain = $PA_DOMAIN"
-echo "Virtual env = $VENV"
-
-if [ -z "$DEMO_PA_PWD" ]
-then
-    echo "The PythonAnywhere password var (DEMO_PA_PWD) must be set in the env."
-    exit 1
-fi
-
-echo "PA user = $PA_USER"
-echo "PA password = $DEMO_PA_PWD"
-
-echo "SSHing to PythonAnywhere."
-sshpass -p $DEMO_PA_PWD ssh -o "StrictHostKeyChecking no" $PA_USER@ssh.pythonanywhere.com << EOF
-    cd ~/$PROJ_DIR; PA_USER=$PA_USER PROJ_DIR=~/$PROJ_DIR VENV=$VENV PA_DOMAIN=$PA_DOMAIN ./rebuild.sh
-EOF
+#!/usr/bin/env bash
+# Run after CI passes. Uses SSH keys and verified host keys, never account passwords.
+set -euo pipefail
+: "${PA_USER:?Set PA_USER}"
+: "${PA_COMMIT:?Set PA_COMMIT to the tested commit SHA}"
+PA_HOST="${PA_HOST:-ssh.pythonanywhere.com}"
+[[ "$PA_USER" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+[[ "$PA_COMMIT" =~ ^[a-f0-9]{40}$ ]] || exit 2
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$PA_USER@$PA_HOST" \
+  "bash /home/$PA_USER/cfaang/deployment/rebuild.sh '$PA_COMMIT'"

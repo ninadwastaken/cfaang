@@ -3,13 +3,6 @@ import click
 from sql_db import sql_db, ph
 from sql_db.models import *
 
-def seed_users():
-    # create dev user
-    if not Users.query.filter_by(username="dev").first():
-        # WARNING, THE PASSWORD IS JUST 'dev', DO NOT USE THIS IN PROD!!!
-        dev = Users(username="dev", password=ph.hash("dev"))
-        sql_db.session.add(dev)
-
 def seed_groups():
     # create normal user group
     if not Groups.query.filter_by(group_name="default").first():
@@ -57,20 +50,6 @@ def seed_permissions():
                 mask=READ
             ))
 
-def seed_group_users():
-    # dev belongs to both default and admin
-    dev = Users.query.filter_by(username="dev").first()
-    if not dev:
-        raise Exception("Could not find dev user")
-
-    for group_name in ("default", "admin"):
-        group = Groups.query.filter_by(group_name=group_name).first()
-        if not group:
-            raise Exception(f"Could not find {group_name} group")
-
-        if not GroupUsers.query.filter_by(gid=group.gid, uid=dev.uid).first():
-            sql_db.session.add(GroupUsers(gid=group.gid, uid=dev.uid))
-
 def seed_group_permissions():
     for group_name, perm_names in GROUP_PERMISSIONS.items():
         group = Groups.query.filter_by(group_name=group_name).first()
@@ -88,11 +67,9 @@ def seed_group_permissions():
 
 def seed_database():
     try:
-        seed_users()
         seed_groups()
         seed_endpoints()
         seed_permissions()
-        seed_group_users()
         seed_group_permissions()
 
         sql_db.session.commit()
