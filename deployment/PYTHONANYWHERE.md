@@ -62,7 +62,9 @@ verification. Configure environment approvals if desired.
 Install the updated scripts on PythonAnywhere once before enabling automation.
 The remote script fetches master, verifies the supplied tested commit belongs to
 master, checks for tracked local changes, installs dependencies, performs the
-preflight, then touches the WSGI file to request reload. It never seeds SQL or
+SQL preflight, checks web readiness, then touches the WSGI file to request reload
+and checks health/readiness again. SSH hosts have rotating outbound IPs, so
+MongoDB connectivity is checked through the allowlisted web worker. It never seeds SQL or
 imports/replaces MongoDB during routine deployment. A failure before reload
-restores the previous checkout; dependency installation is not transactional.
+restores the previous checkout and reloads it if needed; dependency installation is not transactional.
 Keep the previous commit and virtualenv backup for operational rollback.
