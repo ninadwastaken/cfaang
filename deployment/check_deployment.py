@@ -1,5 +1,6 @@
 """Verify deployment databases without printing credentials."""
 import os
+import argparse
 from pathlib import Path
 import runpy
 import sys
@@ -7,6 +8,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deployment.environment import load_environment  # noqa: E402
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--sql-only', action='store_true',
+                    help='Check SQL here; verify Mongo through web readiness.')
+args = parser.parse_args()
 load_environment()
 
 import pymongo  # noqa: E402
@@ -38,9 +43,12 @@ with application.app_context():
                 'resolve them before deploying.')
     if not Groups.query.filter_by(group_name='default').first():
         raise SystemExit('Initialize SQL permissions before deploying.')
-with pymongo.timeout(10):
-    count = get_db().places.count_documents({})
-if count == 0:
-    raise SystemExit(
-        'Place database is empty; stopped before reload.')
-print(f'Deployment preflight passed: SQL available; {count} places available.')
+if args.sql_only:
+    print('Deployment preflight passed: SQL and permissions available.')
+else:
+    with pymongo.timeout(10):
+        count = get_db().places.count_documents({})
+    if count == 0:
+        raise SystemExit('Place database is empty; stopped before reload.')
+    print(f'Deployment preflight passed: SQL available; '
+          f'{count} places available.')
