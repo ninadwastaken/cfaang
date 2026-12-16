@@ -548,6 +548,7 @@ class Health(Resource):
         """
         return {HEALTH_RESP: 'ok'}
 
+
 @api.route(MARIA_HEALTH_EP)
 class MariaHealth(Resource):
     """Check MariaDB connectivity"""
@@ -574,6 +575,7 @@ class MariaHealth(Resource):
             )
 
         return {'status': 'ok'}, HTTPStatus.OK
+
 
 # user management endpoints
 @api.route(REGISTER_EP)
