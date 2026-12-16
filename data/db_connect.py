@@ -29,6 +29,10 @@ def connect_db():
     if client is None:  # not connected yet!
         print('Setting client because it is None.')
         if os.environ.get('CLOUD_MONGO', LOCAL) == CLOUD:
+            uri = os.environ.get('MONGO_URI')
+            if uri:
+                client = pm.MongoClient(uri)
+                return client
             password = os.environ.get('MONGO_PASSWD')
             if not password:
                 raise ValueError('You must set your password '

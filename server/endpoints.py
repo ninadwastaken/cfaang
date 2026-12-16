@@ -83,7 +83,7 @@ USERNAME_PASSWORD_MODEL = api.model('UserRegistration', {
     'username': fields.String(
         required=True,
         min_length=3,
-        max_length=64
+        max_length=32
     ),
     'password': fields.String(
         required=True,
